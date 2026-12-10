@@ -67,7 +67,7 @@ Wynik pojawi się na **https://vps-f0fe9047.vps.ovh.net/** w ciągu kilku minut
 ## Zadanie
 
 Dla pytania *„tramwaj linii L ma być na przystanku S o godzinie T; jakie będzie opóźnienie?”*,
-zadanego **15 min, 1 h, 6 h lub 24 h** przed T, model zwraca opóźnienie w sekundach.
+zadanego **15 min, 1 h, 3 h, 6 h lub 24 h** przed T, model zwraca opóźnienie w sekundach.
 Z prognozy liczymy też klasyfikację *„spóźniony”* (> 180 s).
 
 ### Jak działa strumień

@@ -12,10 +12,10 @@ TZ = "Europe/Warsaw"
 DATA_URL = os.environ.get("TRANSIT_DATA_URL", "https://vps-f0fe9047.vps.ovh.net/dane/tramwaje-dane.zip")
 
 # Z jakim wyprzedzeniem zadajemy pytania "czy tramwaj będzie opóźniony?"
-HORIZONS_MIN = (15, 60, 360, 1440)
+HORIZONS_MIN = (15, 60, 180, 360, 1440)
 
 # Jaki ułamek przyjazdów zamieniamy w pytania (deterministycznie, po hashu).
-# 0.1 ≈ 8 tys. przyjazdów → ~32 tys. pytań na dobę (miesiąc: kilka minut na model liniowy).
+# 0.1 ≈ 8 tys. przyjazdów → ~40 tys. pytań na dobę (miesiąc: kilka minut na model liniowy).
 SAMPLE_FRAC = 0.1
 
 # Od ilu sekund opóźnienia uznajemy tramwaj za "spóźniony"

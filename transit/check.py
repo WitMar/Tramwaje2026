@@ -28,7 +28,7 @@ from .baselines import BASELINES
 SAMPLE = config.ROOT / "transit" / "sample" / "questions_sample.parquet"
 SERVER_TIMEOUT_S = 1800
 SERVER_SPEED_FACTOR = 1.5   # serwer liczy kilka zgłoszeń naraz: zakładamy, że jest wolniejszy od laptopa
-EVENTS_PER_DAY = 2 * 32_000  # ~pytań na dobę (SAMPLE_FRAC=0.1) × 2 zdarzenia
+EVENTS_PER_DAY = 2 * 40_000  # ~pytań na dobę (SAMPLE_FRAC=0.1) × 2 zdarzenia
 
 OK, BAD, WARN = "✅", "❌", "⚠️ "
 

@@ -15,7 +15,7 @@ import pandas as pd
 from . import config
 from .stream import Answer, Query
 
-HORIZON_BUCKETS = {15: "15 min", 60: "1 h", 360: "6 h", 1440: "24 h"}
+HORIZON_BUCKETS = {15: "15 min", 60: "1 h", 180: "3 h", 360: "6 h", 1440: "24 h"}
 
 
 def run(model, events, progress_every: int = 20_000) -> pd.DataFrame:

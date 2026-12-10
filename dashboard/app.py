@@ -130,11 +130,11 @@ with tab_res:
             summ = pd.concat(rows)
             k1, k2 = st.columns(2)
             k1.markdown("**MAE [s]**: średni błąd bezwzględny (mniej = lepiej)")
-            k1.dataframe(summ.pivot(index="model", columns="horyzont", values="MAE")[HORIZON_ORDER + ["razem"]]
+            k1.dataframe(summ.pivot(index="model", columns="horyzont", values="MAE").reindex(columns=HORIZON_ORDER + ["razem"])
                          .style.format("{:.1f}").highlight_min(axis=0, props="font-weight:bold"),
                          use_container_width=True)
             k2.markdown(f"**F1** klasy „spóźniony” (> {threshold} s) (więcej = lepiej)")
-            k2.dataframe(summ.pivot(index="model", columns="horyzont", values="F1")[HORIZON_ORDER + ["razem"]]
+            k2.dataframe(summ.pivot(index="model", columns="horyzont", values="F1").reindex(columns=HORIZON_ORDER + ["razem"])
                          .style.format("{:.2f}").highlight_max(axis=0, props="font-weight:bold"),
                          use_container_width=True)
 
