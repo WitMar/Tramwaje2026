@@ -1,0 +1,66 @@
+"""Ewaluacja progresywna z opóźnioną etykietą.
+
+Dla każdego pytania: model.predict_one(x) w chwili pytania; gdy (później) przyjdzie
+odpowiedź: zapis błędu i model.learn_one(x, y). Model nigdy nie widzi odpowiedzi
+przed udzieleniem prognozy.
+"""
+from __future__ import annotations
+
+import math
+import time
+
+import numpy as np
+import pandas as pd
+
+from . import config
+from .stream import Answer, Query
+
+HORIZON_BUCKETS = {15: "15 min", 60: "1 h", 360: "6 h", 1440: "24 h"}
+
+
+def run(model, events, progress_every: int = 20_000) -> pd.DataFrame:
+    pending: dict[str, tuple[dict, float, dict]] = {}
+    rows = []
+    abs_err, n, t0 = 0.0, 0, time.time()
+    for ev in events:
+        if isinstance(ev, Query):
+            y_pred = model.predict_one(dict(ev.x))
+            y_pred = 0.0 if y_pred is None else float(y_pred)
+            pending[ev.qid] = (ev.x, y_pred, ev.meta)
+        elif isinstance(ev, Answer):
+            x, y_pred, meta = pending.pop(ev.qid)
+            model.learn_one(dict(x), ev.y)
+            rows.append({**meta, "y_pred": y_pred, "y_true": ev.y})
+            if math.isfinite(y_pred):
+                abs_err += abs(y_pred - ev.y)
+            n += 1
+            if progress_every and n % progress_every == 0:
+                print(f"  {n:>8} odpowiedzi | MAE {abs_err / n:6.1f} s | {n / (time.time() - t0):,.0f} zdarzeń/s",
+                      flush=True)
+    return pd.DataFrame(rows)
+
+
+def summarize(pred: pd.DataFrame, threshold: float = config.LATE_THRESHOLD_S,
+              eval_from_ts: int | None = None) -> pd.DataFrame:
+    """Metryki dla każdego horyzontu i łącznie. Regresja: MAE, RMSE, bias.
+    Klasyfikacja 'spóźniony' (opóźnienie > threshold): precision, recall, F1."""
+    df = pred if eval_from_ts is None else pred[pred["asked_ts"] >= eval_from_ts]
+
+    def metrics(g: pd.DataFrame) -> pd.Series:
+        e = g["y_pred"] - g["y_true"]
+        p, t = g["y_pred"] > threshold, g["y_true"] > threshold
+        tp, fp, fn = (p & t).sum(), (p & ~t).sum(), (~p & t).sum()
+        prec = tp / (tp + fp) if tp + fp else np.nan
+        rec = tp / (tp + fn) if tp + fn else np.nan
+        f1 = 2 * prec * rec / (prec + rec) if prec and rec and prec + rec else 0.0
+        return pd.Series({
+            "n": len(g), "MAE": e.abs().mean(), "RMSE": math.sqrt((e ** 2).mean()), "bias": e.mean(),
+            "spóźnione_%": 100 * t.mean(), "accuracy": (p == t).mean(),
+            "precision": prec, "recall": rec, "F1": f1,
+        })
+
+    out = df.groupby("horizon_min").apply(metrics, include_groups=False)
+    out.index = [HORIZON_BUCKETS.get(h, f"{h} min") for h in out.index]
+    out.loc["razem"] = metrics(df)
+    out["n"] = out["n"].astype(int)
+    return out
