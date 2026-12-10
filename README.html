@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Czy tramwaj przyjedzie na czas? Uczenie strumieniowe z River</title>
+<style>
+:root { color-scheme: light dark; --fg:#1f2328; --bg:#fff; --muted:#59636e; --line:#d1d9e0; --code:#f6f8fa; --accent:#0969da; }
+@media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --bg:#0d1117; --muted:#9198a1; --line:#3d444d; --code:#161b22; --accent:#4493f8; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 2rem; line-height:1.25; margin: 0 0 16px; }
+h2 { font-size: 1.5rem; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.2rem; margin: 28px 0 8px; }
+a { color: var(--accent); }
+code { font: 0.875em/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--code); padding: 0.15em 0.35em; border-radius: 5px; }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: 0.85rem; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; vertical-align: top; }
+th { background: var(--code); }
+li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Czy tramwaj przyjedzie na czas? Uczenie strumieniowe z River</h1>
+<p>Przewidujemy opóźnienie tramwajów MPK Poznań na przystanku, do 24 h naprzód, modelem uczonym przyrostowo (online) w bibliotece <a href="https://riverml.xyz">River</a>.</p>
+<p><strong>Ty piszesz tylko dwa pliki:</strong> <a href="student/features.py"><code>student/features.py</code></a> i <a href="student/model.py"><code>student/model.py</code></a>. Cała reszta (zbieranie danych, etykiety, pytania, strumień, ewaluacja, dashboard) jest gotowa.</p>
+<h2>Praca lokalna krok po kroku</h2>
+<h3>0. Instalacja (raz)</h3>
+<pre><code class="language-bash">git clone https://github.com/WitMar/Tramwaje2026.git &amp;&amp; cd Tramwaje2026
+python -m venv .venv &amp;&amp; source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt                         # Python 3.11+</code></pre>
+<h3>1. Szybki test na próbce (od razu po sklonowaniu, kilka sekund)</h3>
+<pre><code class="language-bash">python -m transit.check</code></pre>
+<p>W repozytorium jest mała próbka (<code>transit/sample/</code>, ~4,4 tys. pytań z jednego dnia), więc test działa bez pobierania czegokolwiek. <code>check</code> sprawdza to samo co serwer:</p>
+<table>
+<thead><tr><th>Co</th><th>✅ gdy</th></tr></thead>
+<tbody>
+<tr><td>import i <code>build_model()</code></td><td>model ma <code>predict_one</code> i <code>learn_one</code></td></tr>
+<tr><td>przebieg strumienia</td><td>brak wyjątków, wszystkie prognozy są skończonymi liczbami (bez NaN i inf)</td></tr>
+<tr><td>zapis modelu</td><td>model da się zapisać (pickle)</td></tr>
+<tr><td>porównanie</td><td>tabela MAE Twojego modelu i modeli odniesienia <strong>na tych samych pytaniach</strong></td></tr>
+<tr><td>czas</td><td>szacowany pełny przebieg na serwerze mieści się w limicie 30 min</td></tr>
+</tbody></table>
+<p>Kod wyjścia 0 oznacza „gotowe do zgłoszenia”, 1 oznacza, że trzeba coś poprawić. Wyniki na próbce są orientacyjne, bo to tylko kilka godzin danych.</p>
+<h3>2. Pełne dane (dokładnie te, na których liczony jest ranking publiczny)</h3>
+<pre><code class="language-bash">python -m transit.download          # ~10–50 MB, odświeżane co noc; uruchom ponownie po nowe dni
+python -m transit.check --full      # walidacja na wszystkich dniach</code></pre>
+<h3>3. Eksperymenty</h3>
+<pre><code class="language-bash">python -m transit.run --all-baselines        # modele odniesienia (raz)
+python -m transit.run --name v1_godzina      # Twój model; nazwij wersję, żeby je porównać
+python -m transit.run --name v2_targetagg --days 2026-11-25:2026-11-30   # szybciej: część dni
+streamlit run dashboard/app.py               # porównanie wersji, błąd wg horyzontu i godziny, mapa</code></pre>
+<p><strong>Wynik lokalny = wynik na serwerze.</strong> Serwer uruchamia dokładnie ten sam kod (<code>python -m transit.run</code>) na tych samych pytaniach. Jeśli lokalnie masz MAE 64,7 s na tych samych dniach, w rankingu też będzie 64,7 s.</p>
+<h3>4. Zgłoszenie</h3>
+<pre><code class="language-bash">python -m transit.check --full &amp;&amp; git add student/ &amp;&amp; git commit -m &quot;opis zmiany&quot; &amp;&amp; git push</code></pre>
+<p>Wynik pojawi się na <strong><a href="https://vps-f0fe9047.vps.ovh.net/">https://vps-f0fe9047.vps.ovh.net/</a></strong> w ciągu kilku minut (szczegóły w sekcji „Zgłaszanie rozwiązań” poniżej).</p>
+<h2>Zadanie</h2>
+<p>Dla pytania <em>„tramwaj linii L ma być na przystanku S o godzinie T; jakie będzie opóźnienie?”</em>, zadanego <strong>15 min, 1 h, 3 h, 6 h lub 24 h</strong> przed T, model zwraca opóźnienie w sekundach. Z prognozy liczymy też klasyfikację <em>„spóźniony”</em> (&gt; 180 s).</p>
+<h3>Jak działa strumień</h3>
+<pre><code>czas ──────────────────────────────────────────────────────────►
+  Query(x)   Query(x)  Answer(y)   Query(x)   Answer(y)  ...
+     │                    ▲
+     └── predict_one(x) ──┘── learn_one(x, y)  (dopiero gdy tramwaj minie przystanek)</code></pre>
+<p>Pytania i odpowiedzi przychodzą w kolejności czasowej. Na pytanie z horyzontem 24 h odpowiedź przychodzi dobę później, a model w tym czasie odpowiada na tysiące innych pytań. Model nigdy nie widzi przyszłości: to samo dzieje się na żywo.</p>
+<h3>Co dostaje model (<code>x</code>)</h3>
+<table>
+<thead><tr><th>pole</th><th>opis</th></tr></thead>
+<tbody>
+<tr><td><code>route_id</code>, <code>direction_id</code>, <code>headsign</code></td><td>linia, kierunek, cel kursu</td></tr>
+<tr><td><code>stop_id</code>, <code>stop_name</code>, <code>stop_sequence</code></td><td>przystanek i jego numer w kursie</td></tr>
+<tr><td><code>scheduled_dt</code>, <code>asked_dt</code></td><td>planowy przyjazd i chwila pytania (<code>datetime</code>, Europe/Warsaw)</td></tr>
+<tr><td><code>horizon_min</code></td><td>ile minut przed przyjazdem pada pytanie</td></tr>
+<tr><td><code>trip_delay_s</code>, <code>trip_stops_to_go</code></td><td>bieżące opóźnienie tego kursu i ile przystanków zostało; <code>None</code>, jeśli kurs jeszcze nie wyjechał</td></tr>
+<tr><td><code>line_delay_s</code>, <code>network_delay_s</code></td><td>średnie bieżące opóźnienie linii i całej sieci; <code>None</code>, gdy brak danych</td></tr>
+</tbody></table>
+<h3>Pomysły (od łatwych)</h3>
+<ol><li>Godzina doby, dzień tygodnia, szczyt (z <code>scheduled_dt</code>).</li><li>One-hot przystanku / linii + kierunku.</li><li><code>feature_extraction.TargetAgg</code>: historyczne średnie opóźnienie dla (linia, przystanek, godzina). Podpowiedź jest w <code>features.py</code>.</li><li>Interakcje: bieżące opóźnienie ma znaczenie przy krótkim horyzoncie, a przy 24 h nie.</li><li>Inne optymalizatory i learning rate, <code>l2</code>. Dla chętnych drzewa (<code>tree.HoeffdingTreeRegressor</code>) i dryf (<code>drift.ADWIN</code>).</li></ol>
+<h3>Przydatne opcje</h3>
+<pre><code class="language-bash">python -m transit.run --eval-from 2026-12-01   # metryki tylko od tej daty (model uczy się od początku):
+                                               # symulacja rankingu prywatnego na „przyszłych” dniach</code></pre>
+<p>Wyniki: <code>results/&lt;nazwa&gt;/</code> (<code>summary.csv</code>, <code>predictions.parquet</code>, <code>model.pkl</code>). Nie zmieniaj <code>transit/config.py</code>: inne ustawienia dadzą inne pytania niż na serwerze.</p>
+<h3>Pułapki</h3>
+<ul><li><strong>SGD i skala cech</strong>: utrzymuj cechy w zakresie ~[-5, 5] (minuty zamiast sekund, horyzont w dobach). Przy cechach rzędu 24 lub 600 model „wybucha” (MAE ~10¹²).</li><li><strong><code>None</code></strong>: model liniowy go nie przyjmie. Zamień na 0 i dodaj flagę.</li><li><strong>Nie modyfikuj <code>x</code></strong> w miejscu. Używaj <code>def</code> zamiast <code>lambda</code>, inaczej model nie zapisze się do <code>model.pkl</code>.</li></ul>
+<h2>Zgłaszanie rozwiązań (ranking)</h2>
+<p>Zgłoszeniem jest <strong>commit w gałęzi <code>main</code> Twojego repozytorium zespołu</strong>:</p>
+<pre><code class="language-bash">git add student/ &amp;&amp; git commit -m &quot;TargetAgg dla przystanku&quot; &amp;&amp; git push</code></pre>
+<ul><li>Serwer sprawdza repozytoria co 5 minut i ocenia <strong>tylko katalog <code>student/</code></strong>. Zmiany w innych plikach nie mają wpływu.</li><li>Ocena odbywa się bez dostępu do internetu, z limitem 2 GB RAM, 1 CPU i 30 minut. Dostępne są tylko biblioteki z <code>requirements.txt</code>.</li><li>Limit: <strong>5 zgłoszeń na dobę</strong>. Nieudane zgłoszenie nie psuje wyniku, bo liczy się ostatnie udane. Log błędu znajdziesz w rankingu („historia i logi”).</li><li>Najpierw sprawdź lokalnie: <code>python -m transit.run</code>. Jeśli działa u Ciebie, zadziała na serwerze.</li><li><strong>Ranking końcowy</strong> jest liczony na dniach <strong>po terminie oddania</strong>, których nikt jeszcze nie widział. Dopasowywanie się do rankingu publicznego nic nie da.</li></ul>
+<h2>Struktura</h2>
+<pre><code>student/     ← TU PRACUJESZ (tylko ten katalog jest oceniany)
+transit/     infrastruktura: dane, pytania, strumień, ewaluacja, modele odniesienia, check, download
+dashboard/   Streamlit: porównanie modeli, zapytaj model, mapa i statystyki danych
+data/        po transit.download: questions/ (pytania), labels/ (etykiety), gtfs/zips/ (rozkład)
+results/     wyniki Twoich uruchomień</code></pre>
+<p>Dane pochodzą z otwartych danych ZTM Poznań (GTFS i GTFS-Realtime), zbieranych przez serwer kursu co 10 s.</p>
+<p>Parametry (horyzonty, próg spóźnienia, próbkowanie) są w <a href="transit/config.py"><code>transit/config.py</code></a>.</p>
+</main>
+</body>
+</html>
