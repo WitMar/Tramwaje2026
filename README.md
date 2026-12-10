@@ -11,7 +11,7 @@ Cała reszta (zbieranie danych, etykiety, pytania, strumień, ewaluacja, dashboa
 ### 0. Instalacja (raz)
 
 ```bash
-git clone <adres repozytorium Twojego zespołu> && cd <katalog>
+git clone https://github.com/WitMar/Tramwaje2026.git && cd Tramwaje2026
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt                         # Python 3.11+
 ```
