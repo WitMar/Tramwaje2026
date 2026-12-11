@@ -140,10 +140,6 @@ Nie zmieniaj `transit/config.py`: inne ustawienia dadzą inne pytania niż na se
 
 ### Pułapki
 
-- **SGD i skala cech**: SGD jest stabilne, gdy `lr · ‖x‖² < 2`. Opóźnienia sięgają 60 min, więc nawet
-  w minutach cecha może mieć kwadrat 3600: przycinaj ją (szablon: −10…30 min) albo zmniejsz `lr`.
-  Szablon liczy regresję w minutach (cel `y/60`, prognoza ×60). Przy cechach rzędu 600 model
-  „wybucha” (MAE ~10⁸ i więcej), a lokalna próbka tego nie pokaże: sprawdzaj na pełnych danych.
 - **`None`**: model liniowy go nie przyjmie. Zamień na 0 i dodaj flagę.
 - **Nie modyfikuj `x` ani `obs`** w miejscu. Używaj `def`/`class` zamiast `lambda`: model jest zapisywany
   (pickle) po każdej dobie, a model, którego nie da się zapisać, odpada.
