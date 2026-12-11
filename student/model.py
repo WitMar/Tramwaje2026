@@ -16,11 +16,27 @@ from student.features import LiveState, build_features
 
 
 def _key(x: dict) -> tuple:
+    """Jednoznaczny identyfikator pytania: ten kurs, ten przystanek, ten horyzont."""
     return x["trip_id"], x["stop_sequence"], x["horizon_min"], x["scheduled_dt"]
 
 
 class TramModel:
-    """Stan sieci z obserwacji (LiveState) + regresja River na cechach."""
+    """Stan sieci z obserwacji (LiveState) + regresja River na cechach.
+
+    Jak to działa na przykładzie jednego przyjazdu (kurs linii 14, przystanek Rondo Kaponiera,
+    planowo 8:13; pytanie z horyzontem 15 min pada o 7:58):
+
+      7:40–7:58  observe_one(obs)  tramwaje mijają przystanki; LiveState zapisuje, że ten kurs
+                                   ma 72 s spóźnienia, a linia 14 średnio 55 s
+      7:58       predict_one(x)    cechy z LiveState + regresja → np. 80.0 (s)
+      8:14       observe_one(obs)  tramwaj minął Rondo Kaponiera z opóźnieniem 95 s
+      8:14       learn_one(x, 95)  regresja poprawia wagi o błąd 95 - 80 = 15 s,
+                                   na cechach z 7:58 (zapamiętanych w self._asked)
+
+    To samo pytanie pada też 1 h, 3 h, 6 h i 24 h wcześniej: wtedy kurs zwykle jeszcze nie
+    jedzie, live_trip_delay_s = None i model opiera się na linii i horyzoncie.
+
+    Cały obiekt (z LiveState i self._asked) jest zapisywany przez pickle po każdej dobie."""
 
     def __init__(self):
         self.live = LiveState()
@@ -33,9 +49,11 @@ class TramModel:
         self._asked: dict = {}   # pytanie -> cechy LiveState z chwili pytania (do learn_one)
 
     def observe_one(self, obs: dict) -> None:
+        """Obserwacja (każdy przyjazd): tylko aktualizujemy stan sieci, regresja się tu nie uczy."""
         self.live.update(obs)
 
     def predict_one(self, x: dict) -> float:
+        """Pytanie: prognoza opóźnienia [s]. {**x, **live} to x uzupełnione o cechy LiveState."""
         live = self.live.features(x)
         # Odpowiedź przyjdzie później, a do tego czasu stan sieci się zmieni (zobaczymy nawet
         # obserwację tego właśnie przyjazdu). Uczymy się więc na cechach z CHWILI PYTANIA:
@@ -44,6 +62,7 @@ class TramModel:
         return self.regressor.predict_one({**x, **live}) * 60   # minuty → sekundy
 
     def learn_one(self, x: dict, y: float) -> None:
+        """Odpowiedź: faktyczne opóźnienie y [s] dla wcześniejszego pytania x (to samo x co w predict_one)."""
         live = self._asked.pop(_key(x), None)
         if live is None:   # pytanie sprzed startu modelu
             live = self.live.features(x)

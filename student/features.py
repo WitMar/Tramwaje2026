@@ -35,15 +35,32 @@ MAX_AGE_S = 1800   # obserwacje starsze niż 30 min nie mówią już nic o "tera
 
 
 class LiveState:
-    """Bieżący stan sieci zebrany z obserwacji: jak bardzo spóźnione są teraz kursy i linie."""
+    """Bieżący stan sieci zebrany z obserwacji: jak bardzo spóźnione są TERAZ kursy i linie.
+
+    To "pamięć" modelu o tym, co dzieje się na ulicach. Nie uczy się niczego (nie ma wag),
+    tylko zapisuje ostatnie obserwacje. Przykład stanu po kilku obserwacjach:
+
+        self.trip  = {"1_5334629^N+": (72.0, 1764136872.0, 4),     # kurs: 72 s spóźnienia na 4. przystanku
+                      "1_5334701^N+": (-15.0, 1764136900.0, 11)}   # kurs: 15 s przed czasem na 11.
+        self.route = {"14": (55.3, 1764136900.0),                  # linia 14: średnio ~55 s spóźnienia
+                      "16": (130.8, 1764136895.0)}
+
+    Słowniki rosną z liczbą kursów (~kilka tysięcy na dobę), więc pamięć jest pod kontrolą."""
 
     def __init__(self):
         self.trip: dict = {}    # trip_id -> (opóźnienie [s], czas obserwacji [unix], stop_sequence)
         self.route: dict = {}   # route_id -> (średnia krocząca opóźnienia [s], czas)
 
     def update(self, obs: dict) -> None:
+        """Wywoływane dla KAŻDEJ obserwacji (tramwaj minął przystanek), w kolejności czasu."""
         t = obs["observed_dt"].timestamp()
+
+        # Kurs: pamiętamy tylko ostatnią obserwację (nowsza nadpisuje starszą).
         self.trip[obs["trip_id"]] = (obs["delay_s"], t, obs["stop_sequence"])
+
+        # Linia: średnia krocząca wykładnicza (EWMA): nowa = 0.9 * stara + 0.1 * obserwacja.
+        # Reaguje na zmiany (korek, awaria), a pojedynczy dziwny pomiar jej nie rozwala.
+        # Jeśli linia długo nie jeździła (noc), zaczynamy liczyć od nowa.
         prev = self.route.get(obs["route_id"])
         if prev is None or t - prev[1] > MAX_AGE_S:
             self.route[obs["route_id"]] = (obs["delay_s"], t)
@@ -52,13 +69,24 @@ class LiveState:
         # TODO: średnie opóźnienie całej sieci, kierunku linii, okolicy przystanku, ...
 
     def features(self, x: dict) -> dict:
-        """Stan sieci w chwili pytania x["asked_dt"] (tylko obserwacje sprzed pytania)."""
+        """Stan sieci w chwili pytania x["asked_dt"] (tylko obserwacje sprzed pytania).
+
+        Przykład wyniku dla pytania o kurs, który 10 min temu był 3 przystanki wcześniej:
+
+            {"live_trip_delay_s": 72.0,          # ostatnio widziane opóźnienie tego kursu
+             "live_trip_stops_to_go": 3,         # ile przystanków dalej jest przystanek z pytania
+             "live_route_delay_s": 55.3}         # średnie bieżące opóźnienie linii
+
+        None = "nie wiadomo": kurs jeszcze nie wyjechał (częste przy horyzoncie 6 h i 24 h)
+        albo ostatnia obserwacja jest starsza niż MAX_AGE_S."""
         now = x["asked_dt"].timestamp()
         out = {}
+
         trip = self.trip.get(x["trip_id"])
         fresh = trip is not None and now - trip[1] <= MAX_AGE_S
         out["live_trip_delay_s"] = trip[0] if fresh else None
         out["live_trip_stops_to_go"] = x["stop_sequence"] - trip[2] if fresh else None
+
         route = self.route.get(x["route_id"])
         out["live_route_delay_s"] = route[0] if route is not None and now - route[1] <= MAX_AGE_S else None
         return out
@@ -67,9 +95,19 @@ class LiveState:
 def numeric_features(x: dict) -> dict:
     """Cechy liczbowe w rozsądnej skali (minuty, godziny, doby). Brak wartości → 0 + flaga.
 
+    Dla przykładu z LiveState.features (pytanie z horyzontem 15 min) wynik to:
+
+        {"horizon_days": 0.0104,
+         "live_trip_delay_min": 1.2,   "live_trip_delay_s_known": 1.0,
+         "live_route_delay_min": 0.92, "live_route_delay_s_known": 1.0}
+
+    a gdy kurs jeszcze nie wyjechał: live_trip_delay_min = 0.0, live_trip_delay_s_known = 0.0.
+    Flaga pozwala modelowi odróżnić "0 min opóźnienia" od "nie wiadomo".
+
     Uwaga: SGD jest wrażliwe na skalę. preprocessing.StandardScaler na początku
     strumienia (kilka obserwacji, wariancja ~0) potrafi dać ogromne wartości
     i "wysadzić" model, dlatego tu skalujemy ręcznie."""
+    # (live_trip_stops_to_go z LiveState nie jest tu jeszcze używane)
     out = {"horizon_days": x["horizon_min"] / 1440}   # 0.01 … 1
     for k in ("live_trip_delay_s", "live_route_delay_s"):
         known = x.get(k) is not None
@@ -84,13 +122,24 @@ def numeric_features(x: dict) -> dict:
 
 
 def categorical_features(x: dict) -> dict:
-    """Cechy kategoryczne (stringi) → kodowane one-hot."""
+    """Cechy kategoryczne (stringi) → kodowane one-hot.
+
+    {"route_id": "14"} zamienia OneHotEncoder na {"route_id_14": 1}: każda linia dostaje
+    własną wagę, czyli model uczy się "typowego" opóźnienia każdej linii osobno."""
     return {"route_id": x["route_id"]}
     # TODO: przystanek (stop_id), kierunek, linia+kierunek, ...
 
 
 def build_features():
-    """Transformator River: x (z cechami LiveState) → cechy dla modelu."""
+    """Transformator River: x (z cechami LiveState) → cechy dla modelu.
+
+    `+` łączy wyniki obu gałęzi w jeden słownik, `|` to potok (wynik jednego kroku idzie do
+    następnego). Model liniowy dostaje np.:
+
+        {"horizon_days": 0.0104, "live_trip_delay_min": 1.2, "live_trip_delay_s_known": 1.0,
+         "live_route_delay_min": 0.92, "live_route_delay_s_known": 1.0, "route_id_14": 1}
+
+    i liczy prognozę jako sumę waga × cecha (+ wyraz wolny)."""
     numeric = compose.FuncTransformer(numeric_features)
     categorical = compose.FuncTransformer(categorical_features) | preprocessing.OneHotEncoder()
     return numeric + categorical
