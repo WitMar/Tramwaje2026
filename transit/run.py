@@ -101,8 +101,44 @@ def main() -> None:
             run_one(spec, name, days, a.eval_from, not a.no_save_model, a.init,
                     a.export and not a.all_baselines)
         except daily.DailyError as e:
+            sys.stdout.flush()
+            trace = error_trace(e)
+            if trace:
+                print(trace, file=sys.stderr)
             print(f"BŁĄD: {e}", file=sys.stderr)
             sys.exit(e.code)
+
+
+def _short_path(path: str) -> str:
+    """student/model.py zamiast pełnej ścieżki; biblioteki od nazwy pakietu (river/...)."""
+    p = path.replace("\\", "/")
+    for marker in ("/site-packages/", "/dist-packages/"):
+        if marker in p:
+            return p.split(marker, 1)[1]
+    try:
+        return Path(path).resolve().relative_to(Path.cwd()).as_posix()
+    except ValueError:
+        return p
+
+
+def error_trace(e: BaseException, limit: int = 12) -> str:
+    """Ślad stosu przyczyny błędu: plik, linia i funkcja, BEZ treści kodu.
+
+    Log błędu jest widoczny w publicznym rankingu, więc nie pokazujemy linii kodu,
+    tylko miejsca: wystarczy, żeby znaleźć błąd we własnym pliku."""
+    import traceback
+    cause = e.__cause__
+    if cause is None or cause.__traceback__ is None:
+        return ""
+    frames = [f for f in traceback.extract_tb(cause.__traceback__)
+              if not f.filename.startswith("<frozen") and "importlib" not in f.filename]
+    if isinstance(cause, SyntaxError) and cause.filename:
+        frames.append(traceback.FrameSummary(cause.filename, cause.lineno or 0, "błąd składni"))
+    lines = [f"  {_short_path(f.filename)}:{f.lineno}  "
+             + (f.name if f.name == "błąd składni" else f"w {f.name}()") for f in frames[-limit:]]
+    skipped = len(frames) - len(lines)
+    head = "Ślad błędu (ostatnie wywołania, na końcu miejsce błędu):"
+    return "\n".join([head] + ([f"  ... ({skipped} wcześniejszych)"] if skipped > 0 else []) + lines)
 
 
 if __name__ == "__main__":

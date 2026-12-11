@@ -172,7 +172,8 @@ wczytywał z `student/` i bibliotek z `requirements.txt`.
 - Ocena odbywa się bez dostępu do internetu, z limitem 2 GB RAM, 1 CPU i 30 minut.
   Dostępne są tylko biblioteki z `requirements.txt`.
 - Limit: **5 zgłoszeń na dobę**. Nieudane zgłoszenie nie psuje wyniku, bo liczy się ostatnie udane.
-  Log błędu znajdziesz w rankingu („historia i logi”).
+  Log błędu znajdziesz w rankingu („historia i logi”): komunikat i ślad wywołań (plik, linia, funkcja, np.
+  `student/model.py:44  w predict_one()`), bez treści kodu, bo ranking jest publiczny.
 - Najpierw sprawdź lokalnie: `python -m transit.run`. Jeśli działa u Ciebie, zadziała na serwerze.
 - **Terminy:** zgłoszenia do **6 stycznia 2027, 23:59**. Ranking końcowy: ostatnie udane zgłoszenie
   sprzed terminu, które serwer dalej uczy i ocenia na dniach **7–13 stycznia 2027** (nikt ich nie widział

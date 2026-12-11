@@ -130,12 +130,16 @@ def load_state(state_dir: Path) -> dict | None:
 
 
 def new_state(spec: str, init: Path | None) -> dict:
-    if init is not None:
-        model = loads(Path(init).read_bytes())
-        source = str(init)
-    else:
-        model = load_model(spec)
-        source = spec
+    try:
+        if init is not None:
+            model = loads(Path(init).read_bytes())
+            source = str(init)
+        else:
+            model = load_model(spec)
+            source = spec
+    except Exception as e:
+        what = f"wczytanie {init}" if init is not None else f"utworzenie modelu ({spec})"
+        raise DailyError(f"{what} nie powiodło się: {type(e).__name__}: {e}") from e
     check_interface(model)
     return {"model": model, "pending": {}, "meta": {"source": source, "first_day": None, "last_day": None,
                                                     "history": []}}
