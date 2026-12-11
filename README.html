@@ -102,8 +102,6 @@ git add student/ &amp;&amp; git commit -m &quot;opis zmiany&quot; &amp;&amp; git
 <tr><td><code>delay_s</code></td><td>opóźnienie na tym przystanku [s]</td></tr>
 <tr><td><code>vehicle_id</code></td><td>numer pojazdu</td></tr>
 </tbody></table>
-<h3 id="pomysły-od-łatwych">Pomysły (od łatwych)</h3>
-<ol><li>Godzina doby, dzień tygodnia, szczyt (z <code>scheduled_dt</code>).</li><li>One-hot przystanku / linii + kierunku.</li><li>Strata dopasowana do metryki: ranking liczy MAE, więc <code>loss=optim.losses.Absolute()</code> (albo <code>Huber</code>).</li><li>Historyczne średnie opóźnienie dla (linia, przystanek, godzina): <code>TargetAgg</code> (podpowiedź w <code>features.py</code>) albo, lepiej, własne średnie liczone w <code>observe_one</code> ze <strong>wszystkich</strong> przyjazdów (10× więcej danych).</li><li>Bieżący stan z obserwacji: opóźnienie tego kursu na poprzednich przystankach, średnia linii, kierunku, całej sieci; waga malejąca z horyzontem (przy 15 min ważne, przy 24 h nie).</li><li>Inne optymalizatory i learning rate, <code>l2</code>. Dla chętnych drzewa (<code>tree.HoeffdingTreeRegressor</code>) i dryf (<code>drift.ADWIN</code>).</li></ol>
 <h3 id="przydatne-opcje">Przydatne opcje</h3>
 <pre><code class="language-bash">python -m transit.run --eval-from 2026-12-01   # metryki tylko od tej daty (model uczy się od początku):
                                                # symulacja rankingu prywatnego na „przyszłych” dniach</code></pre>

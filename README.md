@@ -127,17 +127,6 @@ Obserwacja `obs`:
 | `delay_s` | opóźnienie na tym przystanku [s] |
 | `vehicle_id` | numer pojazdu |
 
-### Pomysły (od łatwych)
-
-1. Godzina doby, dzień tygodnia, szczyt (z `scheduled_dt`).
-2. One-hot przystanku / linii + kierunku.
-3. Strata dopasowana do metryki: ranking liczy MAE, więc `loss=optim.losses.Absolute()` (albo `Huber`).
-4. Historyczne średnie opóźnienie dla (linia, przystanek, godzina): `TargetAgg` (podpowiedź w `features.py`)
-   albo, lepiej, własne średnie liczone w `observe_one` ze **wszystkich** przyjazdów (10× więcej danych).
-5. Bieżący stan z obserwacji: opóźnienie tego kursu na poprzednich przystankach, średnia linii, kierunku,
-   całej sieci; waga malejąca z horyzontem (przy 15 min ważne, przy 24 h nie).
-6. Inne optymalizatory i learning rate, `l2`. Dla chętnych drzewa (`tree.HoeffdingTreeRegressor`) i dryf (`drift.ADWIN`).
-
 ### Przydatne opcje
 
 ```bash
