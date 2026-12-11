@@ -35,12 +35,6 @@ python -m venv .venv &amp;&amp; source .venv/bin/activate      # Windows: .venv\
 pip install -r requirements.txt                         # Python 3.11+
 git lfs install                                         # Git LFS, potrzebny do zgłoszeń (patrz niżej)</code></pre>
 <p>Jeśli <code>git lfs install</code> zgłasza „git: 'lfs' is not a git command”, doinstaluj Git LFS (instrukcja w sekcji <a href="#git-lfs-krok-po-kroku">Git LFS krok po kroku</a>).</p>
-<p><strong>Masz już repozytorium zespołu ze starej wersji zadania?</strong> Pobierz nowy szablon do swojego repozytorium:</p>
-<pre><code class="language-bash">git remote add szablon https://github.com/WitMar/Tramwaje2026.git   # raz
-git fetch szablon
-git checkout szablon/main -- .            # nadpisuje pliki wersją z szablonu
-git add -A &amp;&amp; git commit -m &quot;Nowy szablon zadania&quot; &amp;&amp; git push</code></pre>
-<p>Twój stary kod zostaje w historii (<code>git show HEAD~1:student/model.py</code>). Przenieś z niego pomysły do nowego <code>student/</code>. Stare pola <code>trip_delay_s</code>, <code>line_delay_s</code> i <code>network_delay_s</code> już nie istnieją, bo bieżący stan sieci liczysz sam z obserwacji (sekcja „Jak działa strumień”). Stare zgłoszenia na serwerze kończą się błędem.</p>
 <h3 id="1-szybki-test-na-próbce-od-razu-po-sklonowaniu-kilka-sekund">1. Szybki test na próbce (od razu po sklonowaniu, kilka sekund)</h3>
 <pre><code class="language-bash">python -m transit.check</code></pre>
 <p>W repozytorium jest mała próbka (<code>transit/sample/</code>, 3 godziny jednego dnia: ~7 tys. pytań i ~15 tys. obserwacji), więc test działa bez pobierania czegokolwiek. <code>check</code> sprawdza to samo co serwer:</p>

@@ -20,19 +20,6 @@ git lfs install                                         # Git LFS, potrzebny do 
 Jeśli `git lfs install` zgłasza „git: 'lfs' is not a git command”, doinstaluj Git LFS
 (instrukcja w sekcji [Git LFS krok po kroku](#git-lfs-krok-po-kroku)).
 
-**Masz już repozytorium zespołu ze starej wersji zadania?** Pobierz nowy szablon do swojego repozytorium:
-
-```bash
-git remote add szablon https://github.com/WitMar/Tramwaje2026.git   # raz
-git fetch szablon
-git checkout szablon/main -- .            # nadpisuje pliki wersją z szablonu
-git add -A && git commit -m "Nowy szablon zadania" && git push
-```
-
-Twój stary kod zostaje w historii (`git show HEAD~1:student/model.py`). Przenieś z niego pomysły do nowego
-`student/`. Stare pola `trip_delay_s`, `line_delay_s` i `network_delay_s` już nie istnieją, bo bieżący stan
-sieci liczysz sam z obserwacji (sekcja „Jak działa strumień”). Stare zgłoszenia na serwerze kończą się błędem.
-
 ### 1. Szybki test na próbce (od razu po sklonowaniu, kilka sekund)
 
 ```bash
