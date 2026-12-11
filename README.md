@@ -14,7 +14,24 @@ Cała reszta (zbieranie danych, etykiety, pytania, strumień, ewaluacja, dashboa
 git clone https://github.com/WitMar/Tramwaje2026.git && cd Tramwaje2026
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt                         # Python 3.11+
+git lfs install                                         # Git LFS, potrzebny do zgłoszeń (patrz niżej)
 ```
+
+Jeśli `git lfs install` zgłasza „git: 'lfs' is not a git command”, doinstaluj Git LFS
+(instrukcja w sekcji [Git LFS krok po kroku](#git-lfs-krok-po-kroku)).
+
+**Masz już repozytorium zespołu ze starej wersji zadania?** Pobierz nowy szablon do swojego repozytorium:
+
+```bash
+git remote add szablon https://github.com/WitMar/Tramwaje2026.git   # raz
+git fetch szablon
+git checkout szablon/main -- .            # nadpisuje pliki wersją z szablonu
+git add -A && git commit -m "Nowy szablon zadania" && git push
+```
+
+Twój stary kod zostaje w historii (`git show HEAD~1:student/model.py`). Przenieś z niego pomysły do nowego
+`student/`. Stare pola `trip_delay_s`, `line_delay_s` i `network_delay_s` już nie istnieją, bo bieżący stan
+sieci liczysz sam z obserwacji (sekcja „Jak działa strumień”). Stare zgłoszenia na serwerze kończą się błędem.
 
 ### 1. Szybki test na próbce (od razu po sklonowaniu, kilka sekund)
 
@@ -172,11 +189,6 @@ python -m transit.run --export                # zapisuje student/model.pkl i stu
 git add student/ && git commit -m "TargetAgg dla przystanku" && git push
 ```
 
-**Model w Git LFS.** `student/model.pkl` zmienia się przy każdym zgłoszeniu i bywa duży, dlatego trzymamy go
-w [Git LFS](https://git-lfs.com) (plik `.gitattributes` w repozytorium już to ustawia). Wystarczy raz
-`git lfs install`; potem zwykłe `git add` / `git push` wysyła model do LFS.
-Sprawdzenie: `git lfs ls-files` powinno pokazać `student/model.pkl`. Limit pliku: 200 MB.
-
 **Co robi serwer z modelem.** Wczytuje `model.pkl` i dalej go uczy na kolejnych dobach, od dnia po
 `trained_until` z `model.json`, dokładnie jak `python -m transit.run --init student/model.pkl`.
 Bez `model.pkl` model startuje od zera (`build_model()`) od pierwszego dnia danych.
@@ -194,6 +206,66 @@ wczytywał z `student/` i bibliotek z `requirements.txt`.
   sprzed terminu, które serwer dalej uczy i ocenia na dniach **7–13 stycznia 2027** (nikt ich nie widział
   w chwili oddania). Dopasowywanie się do rankingu publicznego nic nie da.
 - **Ranking publiczny** liczony jest na ostatnich 7 dniach danych, tych samych dla wszystkich zespołów.
+
+### Git LFS krok po kroku
+
+`student/model.pkl` zmienia się przy każdym zgłoszeniu i bywa duży, dlatego nie trzymamy go w zwykłym gicie,
+tylko w [Git LFS](https://git-lfs.com) (Large File Storage). W repozytorium zostaje mały wskaźnik, a sam plik
+leży w osobnym magazynie. Wszystko jest już ustawione w pliku `.gitattributes`:
+
+```
+student/*.pkl filter=lfs diff=lfs merge=lfs -text
+```
+
+**1. Instalacja (raz na komputerze)**
+
+| System | Polecenie |
+|---|---|
+| Windows | Git for Windows ma LFS w zestawie. Jeśli go brak: `winget install GitHub.GitLFS` |
+| macOS | `brew install git-lfs` |
+| Ubuntu / Debian | `sudo apt install git-lfs` |
+
+Potem, raz na komputerze, w dowolnym katalogu:
+
+```bash
+git lfs install          # odpowiedź: "Git LFS initialized."
+```
+
+**2. Zgłoszenie (za każdym razem)**: dokładnie jak zwykły commit, LFS działa sam:
+
+```bash
+python -m transit.run --export                # student/model.pkl + student/model.json
+git add student/
+git commit -m "opis zmiany"
+git push                                      # wysyła też "Uploading LFS objects: 100% ..."
+```
+
+**3. Sprawdzenie, czy model poszedł przez LFS**
+
+```bash
+git lfs ls-files         # musi pokazać:  1a2b3c4d5e * student/model.pkl
+```
+
+Pusta lista oznacza, że model trafił do zwykłego gita (zwykle dlatego, że `git lfs install` nie było
+wykonane przed `git add`). Naprawa:
+
+```bash
+git lfs install
+git rm --cached student/model.pkl
+git add student/model.pkl && git commit -m "model.pkl przez LFS" && git push
+git lfs ls-files         # teraz powinno pokazać student/model.pkl
+```
+
+`python -m transit.check` też ostrzega, gdy coś jest nie tak z `model.pkl` (wskaźnik LFS zamiast modelu,
+brak `model.json`, za duży plik).
+
+**Dobre praktyki**
+- Limit pliku: **200 MB**. Rozsądny model ma kilka MB. Jeśli Twój ma setki MB, zapewne trzymasz w nim
+  za dużo (np. wszystkie pytania bez odpowiedzi).
+- Darmowy limit LFS na GitHubie (miejsce i transfer na miesiąc) jest ograniczony, a każda wersja `model.pkl`
+  zostaje w nim na stałe. Commituj model tylko przy zgłoszeniu, a nie po każdym eksperymencie.
+- Po sklonowaniu repozytorium na innym komputerze bez Git LFS `student/model.pkl` będzie tekstowym
+  wskaźnikiem (kilka linii `version https://git-lfs...`). Wtedy: `git lfs install && git lfs pull`.
 
 ## Struktura
 

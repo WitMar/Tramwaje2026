@@ -25,15 +25,23 @@ li { margin: 4px 0; }
 </head>
 <body>
 <main>
-<h1>Czy tramwaj przyjedzie na czas? Uczenie strumieniowe z River</h1>
+<h1 id="czy-tramwaj-przyjedzie-na-czas-uczenie-strumieniowe-z-river">Czy tramwaj przyjedzie na czas? Uczenie strumieniowe z River</h1>
 <p>Przewidujemy opóźnienie tramwajów MPK Poznań na przystanku, do 24 h naprzód, modelem uczonym przyrostowo (online) w bibliotece <a href="https://riverml.xyz">River</a>.</p>
 <p><strong>Ty piszesz tylko dwa pliki:</strong> <a href="student/features.py"><code>student/features.py</code></a> i <a href="student/model.py"><code>student/model.py</code></a>. Cała reszta (zbieranie danych, etykiety, pytania, strumień, ewaluacja, dashboard) jest gotowa.</p>
-<h2>Praca lokalna krok po kroku</h2>
-<h3>0. Instalacja (raz)</h3>
+<h2 id="praca-lokalna-krok-po-kroku">Praca lokalna krok po kroku</h2>
+<h3 id="0-instalacja-raz">0. Instalacja (raz)</h3>
 <pre><code class="language-bash">git clone https://github.com/WitMar/Tramwaje2026.git &amp;&amp; cd Tramwaje2026
 python -m venv .venv &amp;&amp; source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt                         # Python 3.11+</code></pre>
-<h3>1. Szybki test na próbce (od razu po sklonowaniu, kilka sekund)</h3>
+pip install -r requirements.txt                         # Python 3.11+
+git lfs install                                         # Git LFS, potrzebny do zgłoszeń (patrz niżej)</code></pre>
+<p>Jeśli <code>git lfs install</code> zgłasza „git: 'lfs' is not a git command”, doinstaluj Git LFS (instrukcja w sekcji <a href="#git-lfs-krok-po-kroku">Git LFS krok po kroku</a>).</p>
+<p><strong>Masz już repozytorium zespołu ze starej wersji zadania?</strong> Pobierz nowy szablon do swojego repozytorium:</p>
+<pre><code class="language-bash">git remote add szablon https://github.com/WitMar/Tramwaje2026.git   # raz
+git fetch szablon
+git checkout szablon/main -- .            # nadpisuje pliki wersją z szablonu
+git add -A &amp;&amp; git commit -m &quot;Nowy szablon zadania&quot; &amp;&amp; git push</code></pre>
+<p>Twój stary kod zostaje w historii (<code>git show HEAD~1:student/model.py</code>). Przenieś z niego pomysły do nowego <code>student/</code>. Stare pola <code>trip_delay_s</code>, <code>line_delay_s</code> i <code>network_delay_s</code> już nie istnieją, bo bieżący stan sieci liczysz sam z obserwacji (sekcja „Jak działa strumień”). Stare zgłoszenia na serwerze kończą się błędem.</p>
+<h3 id="1-szybki-test-na-próbce-od-razu-po-sklonowaniu-kilka-sekund">1. Szybki test na próbce (od razu po sklonowaniu, kilka sekund)</h3>
 <pre><code class="language-bash">python -m transit.check</code></pre>
 <p>W repozytorium jest mała próbka (<code>transit/sample/</code>, 3 godziny jednego dnia: ~7 tys. pytań i ~15 tys. obserwacji), więc test działa bez pobierania czegokolwiek. <code>check</code> sprawdza to samo co serwer:</p>
 <table>
@@ -46,24 +54,24 @@ pip install -r requirements.txt                         # Python 3.11+</code></p
 <tr><td>czas</td><td>szacowany pełny przebieg na serwerze mieści się w limicie 30 min</td></tr>
 </tbody></table>
 <p>Kod wyjścia 0 oznacza „gotowe do zgłoszenia”, 1 oznacza, że trzeba coś poprawić. Wyniki na próbce są orientacyjne, bo to tylko kilka godzin danych.</p>
-<h3>2. Pełne dane (dokładnie te, na których liczony jest ranking publiczny)</h3>
+<h3 id="2-pełne-dane-dokładnie-te-na-których-liczony-jest-ranking-publiczny">2. Pełne dane (dokładnie te, na których liczony jest ranking publiczny)</h3>
 <pre><code class="language-bash">python -m transit.download          # ~10–50 MB, odświeżane co noc; uruchom ponownie po nowe dni
 python -m transit.check --full      # walidacja na wszystkich dniach</code></pre>
-<h3>3. Eksperymenty</h3>
+<h3 id="3-eksperymenty">3. Eksperymenty</h3>
 <pre><code class="language-bash">python -m transit.run --all-baselines        # modele odniesienia (raz)
 python -m transit.run --name v1_godzina      # Twój model; nazwij wersję, żeby je porównać
 python -m transit.run --name v2_targetagg --days 2026-11-25:2026-11-30   # szybciej: część dni
 streamlit run dashboard/app.py               # porównanie wersji, błąd wg horyzontu i godziny, mapa</code></pre>
 <p><strong>Wynik lokalny = wynik na serwerze.</strong> Serwer uruchamia dokładnie ten sam kod (<code>python -m transit.run</code>, z Twoim <code>model.pkl</code>: <code>--init student/model.pkl</code>) na tych samych zdarzeniach. Jeśli lokalnie masz MAE 64,7 s na tych samych dniach, w rankingu też będzie 64,7 s.</p>
-<h3>4. Zgłoszenie</h3>
+<h3 id="4-zgłoszenie">4. Zgłoszenie</h3>
 <pre><code class="language-bash">git lfs install                               # raz na komputerze (Git LFS: https://git-lfs.com)
 python -m transit.check --full
 python -m transit.run --export                # model nauczony na wszystkich dniach → student/model.pkl
 git add student/ &amp;&amp; git commit -m &quot;opis zmiany&quot; &amp;&amp; git push</code></pre>
 <p>Wynik pojawi się na <strong><a href="https://vps-f0fe9047.vps.ovh.net/">https://vps-f0fe9047.vps.ovh.net/</a></strong> w ciągu kilku minut (szczegóły w sekcji „Zgłaszanie rozwiązań” poniżej).</p>
-<h2>Zadanie</h2>
+<h2 id="zadanie">Zadanie</h2>
 <p>Dla pytania <em>„tramwaj linii L ma być na przystanku S o godzinie T; jakie będzie opóźnienie?”</em>, zadanego <strong>15 min, 1 h, 3 h, 6 h lub 24 h</strong> przed T, model zwraca opóźnienie w sekundach. Z prognozy liczymy też klasyfikację <em>„spóźniony”</em> (&gt; 180 s).</p>
-<h3>Jak działa strumień</h3>
+<h3 id="jak-działa-strumień">Jak działa strumień</h3>
 <pre><code>czas ─────────────────────────────────────────────────────────────────────────►
   Obs  Obs  Query(x)  Obs  Obs  Obs  Answer(y)  Obs  Query(x)  Obs ...
              │                         ▲
@@ -79,7 +87,7 @@ git add student/ &amp;&amp; git commit -m &quot;opis zmiany&quot; &amp;&amp; git
 </tbody></table>
 <p><strong>Pytania</strong> to losowe (deterministycznie, po hashu) 10% planowych przyjazdów z rozkładu; każdy wylosowany przyjazd dostaje pytanie z każdym horyzontem. Padają przez całą dobę, w chwili <em>planowy przyjazd − horyzont</em>. Na pytanie 24 h odpowiedź przychodzi dobę później, a model w tym czasie widzi dziesiątki tysięcy innych zdarzeń. Ok. 7% pytań nie dostaje odpowiedzi (przystanek pominięty w danych): te nie liczą się do wyniku.</p>
 <p><strong>Obserwacje</strong> to jedyne źródło „bieżącego stanu sieci”: nikt nie poda Ci w <code>x</code>, jak bardzo spóźniony jest teraz kurs czy linia. Szablon (<code>LiveState</code> w <code>features.py</code>) liczy ostatnie opóźnienie kursu i średnią linii; reszta należy do Ciebie.</p>
-<h3>Co dostaje model</h3>
+<h3 id="co-dostaje-model">Co dostaje model</h3>
 <p>Pytanie <code>x</code>:</p>
 <table>
 <thead><tr><th>pole</th><th>opis</th></tr></thead>
@@ -100,22 +108,49 @@ git add student/ &amp;&amp; git commit -m &quot;opis zmiany&quot; &amp;&amp; git
 <tr><td><code>delay_s</code></td><td>opóźnienie na tym przystanku [s]</td></tr>
 <tr><td><code>vehicle_id</code></td><td>numer pojazdu</td></tr>
 </tbody></table>
-<h3>Pomysły (od łatwych)</h3>
+<h3 id="pomysły-od-łatwych">Pomysły (od łatwych)</h3>
 <ol><li>Godzina doby, dzień tygodnia, szczyt (z <code>scheduled_dt</code>).</li><li>One-hot przystanku / linii + kierunku.</li><li>Strata dopasowana do metryki: ranking liczy MAE, więc <code>loss=optim.losses.Absolute()</code> (albo <code>Huber</code>).</li><li>Historyczne średnie opóźnienie dla (linia, przystanek, godzina): <code>TargetAgg</code> (podpowiedź w <code>features.py</code>) albo, lepiej, własne średnie liczone w <code>observe_one</code> ze <strong>wszystkich</strong> przyjazdów (10× więcej danych).</li><li>Bieżący stan z obserwacji: opóźnienie tego kursu na poprzednich przystankach, średnia linii, kierunku, całej sieci; waga malejąca z horyzontem (przy 15 min ważne, przy 24 h nie).</li><li>Inne optymalizatory i learning rate, <code>l2</code>. Dla chętnych drzewa (<code>tree.HoeffdingTreeRegressor</code>) i dryf (<code>drift.ADWIN</code>).</li></ol>
-<h3>Przydatne opcje</h3>
+<h3 id="przydatne-opcje">Przydatne opcje</h3>
 <pre><code class="language-bash">python -m transit.run --eval-from 2026-12-01   # metryki tylko od tej daty (model uczy się od początku):
                                                # symulacja rankingu prywatnego na „przyszłych” dniach</code></pre>
 <p>Wyniki: <code>results/&lt;nazwa&gt;/</code> (<code>summary.csv</code>, <code>predictions.parquet</code>, <code>model.pkl</code>, <code>state/</code> = stan po każdej dobie). Jedna doba na zapisanym stanie (to robi serwer): <code>python -m transit.daily --state results/&lt;nazwa&gt;/state --day RRRR-MM-DD</code>. Nie zmieniaj <code>transit/config.py</code>: inne ustawienia dadzą inne pytania niż na serwerze.</p>
-<h3>Pułapki</h3>
+<h3 id="pułapki">Pułapki</h3>
 <ul><li><strong>SGD i skala cech</strong>: SGD jest stabilne, gdy <code>lr · ‖x‖² &lt; 2</code>. Opóźnienia sięgają 60 min, więc nawet w minutach cecha może mieć kwadrat 3600: przycinaj ją (szablon: −10…30 min) albo zmniejsz <code>lr</code>. Szablon liczy regresję w minutach (cel <code>y/60</code>, prognoza ×60). Przy cechach rzędu 600 model „wybucha” (MAE ~10⁸ i więcej), a lokalna próbka tego nie pokaże: sprawdzaj na pełnych danych.</li><li><strong><code>None</code></strong>: model liniowy go nie przyjmie. Zamień na 0 i dodaj flagę.</li><li><strong>Nie modyfikuj <code>x</code> ani <code>obs</code></strong> w miejscu. Używaj <code>def</code>/<code>class</code> zamiast <code>lambda</code>: model jest zapisywany (pickle) po każdej dobie, a model, którego nie da się zapisać, odpada.</li><li><strong>Cechy z chwili pytania.</strong> <code>learn_one(x, y)</code> przychodzi później niż <code>predict_one(x)</code>; do tego czasu zobaczysz już obserwację tego samego przyjazdu. Jeśli policzysz cechy „bieżącego stanu” dopiero w <code>learn_one</code>, model nauczy się podglądać odpowiedź. Szablon zapamiętuje cechy z <code>predict_one</code> (<code>TramModel._asked</code>).</li><li><strong>Stan tylko w modelu.</strong> Między dobami przetrwa wyłącznie obiekt modelu (pickle); zmienne globalne w module znikają (na serwerze każda doba to osobny proces).</li><li><strong>Pamięć.</strong> Słowniki rosnące bez końca (np. po <code>trip_id</code> × dzień) w końcu przekroczą 2 GB albo limit 300 MB zapisanego modelu: czyść stare wpisy.</li></ul>
-<h2>Zgłaszanie rozwiązań (ranking)</h2>
+<h2 id="zgłaszanie-rozwiązań-ranking">Zgłaszanie rozwiązań (ranking)</h2>
 <p>Zgłoszeniem jest <strong>commit w gałęzi <code>main</code> Twojego repozytorium zespołu</strong>: kod (<code>student/*.py</code>) i nauczony model (<code>student/model.pkl</code> + <code>student/model.json</code>).</p>
 <pre><code class="language-bash">python -m transit.run --export                # zapisuje student/model.pkl i student/model.json
 git add student/ &amp;&amp; git commit -m &quot;TargetAgg dla przystanku&quot; &amp;&amp; git push</code></pre>
-<p><strong>Model w Git LFS.</strong> <code>student/model.pkl</code> zmienia się przy każdym zgłoszeniu i bywa duży, dlatego trzymamy go w <a href="https://git-lfs.com">Git LFS</a> (plik <code>.gitattributes</code> w repozytorium już to ustawia). Wystarczy raz <code>git lfs install</code>; potem zwykłe <code>git add</code> / <code>git push</code> wysyła model do LFS. Sprawdzenie: <code>git lfs ls-files</code> powinno pokazać <code>student/model.pkl</code>. Limit pliku: 200 MB.</p>
 <p><strong>Co robi serwer z modelem.</strong> Wczytuje <code>model.pkl</code> i dalej go uczy na kolejnych dobach, od dnia po <code>trained_until</code> z <code>model.json</code>, dokładnie jak <code>python -m transit.run --init student/model.pkl</code>. Bez <code>model.pkl</code> model startuje od zera (<code>build_model()</code>) od pierwszego dnia danych. Model może być nauczony offline dowolnie (np. na wszystkich pobranych etykietach), byle się wczytywał z <code>student/</code> i bibliotek z <code>requirements.txt</code>.</p>
 <ul><li>Serwer sprawdza repozytoria co 5 minut i ocenia <strong>tylko katalog <code>student/</code></strong>. Zmiany w innych plikach nie mają wpływu.</li><li>Ocena odbywa się bez dostępu do internetu, z limitem 2 GB RAM, 1 CPU i 30 minut. Dostępne są tylko biblioteki z <code>requirements.txt</code>.</li><li>Limit: <strong>5 zgłoszeń na dobę</strong>. Nieudane zgłoszenie nie psuje wyniku, bo liczy się ostatnie udane. Log błędu znajdziesz w rankingu („historia i logi”).</li><li>Najpierw sprawdź lokalnie: <code>python -m transit.run</code>. Jeśli działa u Ciebie, zadziała na serwerze.</li><li><strong>Terminy:</strong> zgłoszenia do <strong>6 stycznia 2027, 23:59</strong>. Ranking końcowy: ostatnie udane zgłoszenie sprzed terminu, które serwer dalej uczy i ocenia na dniach <strong>7–13 stycznia 2027</strong> (nikt ich nie widział w chwili oddania). Dopasowywanie się do rankingu publicznego nic nie da.</li><li><strong>Ranking publiczny</strong> liczony jest na ostatnich 7 dniach danych, tych samych dla wszystkich zespołów.</li></ul>
-<h2>Struktura</h2>
+<h3 id="git-lfs-krok-po-kroku">Git LFS krok po kroku</h3>
+<p><code>student/model.pkl</code> zmienia się przy każdym zgłoszeniu i bywa duży, dlatego nie trzymamy go w zwykłym gicie, tylko w <a href="https://git-lfs.com">Git LFS</a> (Large File Storage). W repozytorium zostaje mały wskaźnik, a sam plik leży w osobnym magazynie. Wszystko jest już ustawione w pliku <code>.gitattributes</code>:</p>
+<pre><code>student/*.pkl filter=lfs diff=lfs merge=lfs -text</code></pre>
+<p><strong>1. Instalacja (raz na komputerze)</strong></p>
+<table>
+<thead><tr><th>System</th><th>Polecenie</th></tr></thead>
+<tbody>
+<tr><td>Windows</td><td>Git for Windows ma LFS w zestawie. Jeśli go brak: <code>winget install GitHub.GitLFS</code></td></tr>
+<tr><td>macOS</td><td><code>brew install git-lfs</code></td></tr>
+<tr><td>Ubuntu / Debian</td><td><code>sudo apt install git-lfs</code></td></tr>
+</tbody></table>
+<p>Potem, raz na komputerze, w dowolnym katalogu:</p>
+<pre><code class="language-bash">git lfs install          # odpowiedź: &quot;Git LFS initialized.&quot;</code></pre>
+<p><strong>2. Zgłoszenie (za każdym razem)</strong>: dokładnie jak zwykły commit, LFS działa sam:</p>
+<pre><code class="language-bash">python -m transit.run --export                # student/model.pkl + student/model.json
+git add student/
+git commit -m &quot;opis zmiany&quot;
+git push                                      # wysyła też &quot;Uploading LFS objects: 100% ...&quot;</code></pre>
+<p><strong>3. Sprawdzenie, czy model poszedł przez LFS</strong></p>
+<pre><code class="language-bash">git lfs ls-files         # musi pokazać:  1a2b3c4d5e * student/model.pkl</code></pre>
+<p>Pusta lista oznacza, że model trafił do zwykłego gita (zwykle dlatego, że <code>git lfs install</code> nie było wykonane przed <code>git add</code>). Naprawa:</p>
+<pre><code class="language-bash">git lfs install
+git rm --cached student/model.pkl
+git add student/model.pkl &amp;&amp; git commit -m &quot;model.pkl przez LFS&quot; &amp;&amp; git push
+git lfs ls-files         # teraz powinno pokazać student/model.pkl</code></pre>
+<p><code>python -m transit.check</code> też ostrzega, gdy coś jest nie tak z <code>model.pkl</code> (wskaźnik LFS zamiast modelu, brak <code>model.json</code>, za duży plik).</p>
+<p><strong>Dobre praktyki</strong></p>
+<ul><li>Limit pliku: <strong>200 MB</strong>. Rozsądny model ma kilka MB. Jeśli Twój ma setki MB, zapewne trzymasz w nim za dużo (np. wszystkie pytania bez odpowiedzi).</li><li>Darmowy limit LFS na GitHubie (miejsce i transfer na miesiąc) jest ograniczony, a każda wersja <code>model.pkl</code> zostaje w nim na stałe. Commituj model tylko przy zgłoszeniu, a nie po każdym eksperymencie.</li><li>Po sklonowaniu repozytorium na innym komputerze bez Git LFS <code>student/model.pkl</code> będzie tekstowym wskaźnikiem (kilka linii <code>version https://git-lfs...</code>). Wtedy: <code>git lfs install &amp;&amp; git lfs pull</code>.</li></ul>
+<h2 id="struktura">Struktura</h2>
 <pre><code>student/     ← TU PRACUJESZ (tylko ten katalog jest oceniany)
 transit/     infrastruktura: dane, pytania, strumień, ewaluacja, modele odniesienia, check, download
 dashboard/   Streamlit: porównanie modeli, zapytaj model, mapa i statystyki danych
