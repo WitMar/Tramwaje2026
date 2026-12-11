@@ -14,8 +14,9 @@ DATA_URL = os.environ.get("TRANSIT_DATA_URL", "https://vps-f0fe9047.vps.ovh.net/
 # Z jakim wyprzedzeniem zadajemy pytania "czy tramwaj będzie opóźniony?"
 HORIZONS_MIN = (15, 60, 180, 360, 1440)
 
-# Jaki ułamek przyjazdów zamieniamy w pytania (deterministycznie, po hashu).
-# 0.1 ≈ 8 tys. przyjazdów → ~40 tys. pytań na dobę (miesiąc: kilka minut na model liniowy).
+# Jaki ułamek PLANOWYCH przyjazdów (z rozkładu) zamieniamy w pytania (deterministycznie, po hashu).
+# 0.1 ≈ 8 tys. przyjazdów → ~40 tys. pytań na dobę. Obserwacje (stream.Observation) dostają
+# wszystkie przyjazdy, niezależnie od próbki.
 SAMPLE_FRAC = 0.1
 
 # Od ilu sekund opóźnienia uznajemy tramwaj za "spóźniony"
@@ -24,6 +25,9 @@ LATE_THRESHOLD_S = 180
 # Etykiety spoza zakresu to artefakty feedu (np. pojazd przypisany do złego kursu)
 DELAY_RANGE_S = (-600, 3600)
 
-# Kontekst "na żywo" (bieżące opóźnienia) bierzemy z ostatniego snapshotu,
-# o ile nie jest starszy niż tyle sekund
-CONTEXT_MAX_AGE_S = 120
+# Pytanie bez odpowiedzi po tylu godzinach od planowego przyjazdu wygasa (np. przystanek
+# pominięty przez feed); nie liczy się do metryk. Używane przy przenoszeniu stanu między dobami.
+QUESTION_EXPIRY_H = 36
+
+# Limit rozmiaru zapisanego stanu modelu (model.pkl) po każdej dobie
+MAX_STATE_MB = 300

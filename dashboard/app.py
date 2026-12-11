@@ -19,7 +19,7 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
-from transit import config, data, live, stream
+from transit import config, daily, data, live, stream
 from transit.evaluate import HORIZON_BUCKETS, summarize
 
 st.set_page_config(page_title="Tramwaje Poznań: opóźnienia", page_icon="🚋", layout="wide")
@@ -61,12 +61,12 @@ def load_run(name: str) -> pd.DataFrame:
 @st.cache_resource(ttl=3600)
 def load_model(name: str):
     path = config.RESULTS_DIR / name / "model.pkl"
-    return pickle.loads(path.read_bytes()) if path.exists() else None
+    return daily.loads(path.read_bytes()) if path.exists() else None
 
 
 @st.cache_resource(ttl=30)
 def live_context():
-    return live.context_now()
+    return live.last_snapshot_ts()
 
 
 @st.cache_data(ttl=600)
@@ -196,13 +196,13 @@ with tab_ask:
         st.info("Brak zapisanych modeli: uruchom `python -m transit.run`.")
     else:
         version, st_all, stops_df = gtfs_today()
-        ctx, last_ts = live_context()
+        last_ts = live_context()
         now = int(time.time())
         if last_ts and now - last_ts < 300:
             st.success(f"Dane na żywo: ostatni snapshot {now - last_ts} s temu.")
         else:
             age = f"{(now - last_ts) / 3600:.1f} h temu" if last_ts else "brak"
-            st.warning(f"Brak świeżych danych na żywo (ostatni snapshot: {age}). Model odpowie bez bieżących opóźnień.")
+            st.warning(f"Brak świeżych danych na żywo (ostatni snapshot: {age}). Model zna stan sieci tylko z obserwacji, które widział.")
 
         c1, c2, c3 = st.columns(3)
         run = c1.selectbox("Model", with_model, index=with_model.index("student") if "student" in with_model else 0)
@@ -227,25 +227,24 @@ with tab_ask:
         if target.timestamp() > now + 24 * 3600:
             st.error("Pytamy maksymalnie 24 h do przodu.")
         else:
-            qs = live.queries_for(route, stop_opts[stop_key], int(target.timestamp()), ctx, now_ts=now,
+            qs = live.queries_for(route, stop_opts[stop_key], int(target.timestamp()), now_ts=now,
                                   window_min=window)
             if qs.empty:
                 st.info("Brak zaplanowanych przyjazdów w tym oknie.")
             else:
                 model = load_model(run)
                 qs["prognoza_s"] = [float(model.predict_one(dict(x)) or 0.0) for x in qs["x"]]
-                qs["trip_delay_s"] = pd.to_numeric(qs["trip_delay_s"], errors="coerce")
                 qs["planowo"] = pd.to_datetime(qs["scheduled_ts"], unit="s", utc=True).dt.tz_convert(config.TZ)
                 qs["przewidywany przyjazd"] = qs["planowo"] + pd.to_timedelta(qs["prognoza_s"], unit="s")
                 qs["status"] = qs["prognoza_s"].map(lambda s: "⚠️ spóźniony" if s > config.LATE_THRESHOLD_S
                                                      else "✅ na czas")
-                show = qs[["planowo", "headsign", "horizon_min", "trip_delay_s", "prognoza_s",
+                show = qs[["planowo", "headsign", "horizon_min", "prognoza_s",
                            "przewidywany przyjazd", "status"]].rename(columns={
-                    "headsign": "kierunek", "horizon_min": "za [min]", "trip_delay_s": "teraz opóźn. [s]",
+                    "headsign": "kierunek", "horizon_min": "za [min]",
                     "prognoza_s": "prognoza [s]"})
                 st.dataframe(show.style.format({"planowo": lambda t: t.strftime("%H:%M"),
                                                 "przewidywany przyjazd": lambda t: t.strftime("%H:%M:%S"),
-                                                "prognoza [s]": "{:+.0f}", "teraz opóźn. [s]": "{:+.0f}"},
+                                                "prognoza [s]": "{:+.0f}"},
                                                na_rep="–"),
                              hide_index=True, use_container_width=True)
                 with st.expander("Co dokładnie dostał model (x)?"):

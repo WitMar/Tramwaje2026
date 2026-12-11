@@ -1,0 +1,2 @@
+# nauczony model studenta trzymamy w Git LFS (https://git-lfs.com)
+student/*.pkl filter=lfs diff=lfs merge=lfs -text

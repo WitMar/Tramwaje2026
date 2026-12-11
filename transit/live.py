@@ -1,6 +1,7 @@
 """Pytania "na żywo": jakie będzie opóźnienie linii L na przystanku S około godziny X?
 
 Buduje dokładnie te same cechy co replay (stream.make_x), tylko z chwilą pytania = teraz.
+Bieżących opóźnień nie liczymy tu za model: model zbiera je sam z obserwacji (observe_one).
 """
 from __future__ import annotations
 
@@ -9,18 +10,17 @@ import time
 
 import pandas as pd
 
-from . import config, data, questions, stream
+from . import config, data, stream
 
 
-def context_now() -> tuple[dict | None, int | None]:
-    """Kontekst z dzisiejszych snapshotów + czas ostatniego snapshotu."""
+def last_snapshot_ts() -> int | None:
+    """Czas ostatniego snapshotu z dzisiejszych danych na żywo (None, gdy brak)."""
     today = dt.datetime.now(stream.TZ).date().isoformat()
-    ctx = questions.load_context([today])
-    last = int(ctx["net"]["feed_ts"].max()) if ctx is not None and not ctx["net"].empty else None
-    return ctx, last
+    raw = data.load_raw(today)
+    return int(raw["feed_ts"].max()) if raw is not None and not raw.empty else None
 
 
-def queries_for(route_id: str, stop_id: str, target_ts: int, ctx: dict | None,
+def queries_for(route_id: str, stop_id: str, target_ts: int,
                 now_ts: int | None = None, window_min: int = 30) -> pd.DataFrame:
     """Zaplanowane przyjazdy linii na przystanku w oknie ±window_min wokół target_ts,
     z kolumną 'x' (słownik cech dla modelu)."""
@@ -39,6 +39,6 @@ def queries_for(route_id: str, stop_id: str, target_ts: int, ctx: dict | None,
     if df.empty:
         return df
     df = df.assign(asked_ts=now_ts, horizon_min=((df["scheduled_ts"] - now_ts) / 60).round().astype(int))
-    df = questions.attach_context(df, ctx).sort_values("scheduled_ts")
+    df = df.sort_values("scheduled_ts")
     df["x"] = [stream.make_x(r) for r in df.to_dict("records")]
     return df.reset_index(drop=True)

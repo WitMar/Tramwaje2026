@@ -23,16 +23,31 @@ class Constant(base.Regressor):
 
 
 class CurrentDelay(base.Regressor):
-    """"Będzie tak, jak jest teraz": bieżące opóźnienie kursu, jeśli już jedzie,
-    w przeciwnym razie średnie bieżące opóźnienie linii, a gdy brak, 0."""
+    """"Będzie tak, jak jest teraz", liczone z obserwacji (observe_one):
+    ostatnie opóźnienie tego kursu, jeśli widziany w ciągu `max_age_s`,
+    w przeciwnym razie ostatnie opóźnienie linii, a gdy brak, 0."""
+
+    def __init__(self, max_age_s: int = 1800):
+        self.max_age_s = max_age_s
+        self._trip: dict = {}    # trip_id -> (opóźnienie, czas obserwacji)
+        self._route: dict = {}   # route_id -> (średnia krocząca opóźnienia, czas)
+
+    def observe_one(self, obs):
+        t = obs["observed_dt"].timestamp()
+        self._trip[obs["trip_id"]] = (obs["delay_s"], t)
+        prev = self._route.get(obs["route_id"])
+        mean = obs["delay_s"] if prev is None or t - prev[1] > self.max_age_s else 0.9 * prev[0] + 0.1 * obs["delay_s"]
+        self._route[obs["route_id"]] = (mean, t)
 
     def learn_one(self, x, y):
         pass
 
     def predict_one(self, x):
-        for k in ("trip_delay_s", "line_delay_s"):
-            if x.get(k) is not None:
-                return x[k]
+        now = x["asked_dt"].timestamp()
+        for table, key in ((self._trip, x["trip_id"]), (self._route, x["route_id"])):
+            v = table.get(key)
+            if v is not None and now - v[1] <= self.max_age_s:
+                return v[0]
         return 0.0
 
 

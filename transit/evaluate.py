@@ -1,6 +1,7 @@
 """Ewaluacja progresywna z opóźnioną etykietą.
 
-Dla każdego pytania: model.predict_one(x) w chwili pytania; gdy (później) przyjdzie
+Obserwacja: model.observe_one(obs), jeśli model ma tę metodę. Dla każdego pytania:
+model.predict_one(x) w chwili pytania; gdy (później) przyjdzie
 odpowiedź: zapis błędu i model.learn_one(x, y). Model nigdy nie widzi odpowiedzi
 przed udzieleniem prognozy.
 """
@@ -13,24 +14,38 @@ import numpy as np
 import pandas as pd
 
 from . import config
-from .stream import Answer, Query
+from .stream import Answer, Observation, Query
 
 HORIZON_BUCKETS = {15: "15 min", 60: "1 h", 180: "3 h", 360: "6 h", 1440: "24 h"}
 
 
-def run(model, events, progress_every: int = 20_000) -> pd.DataFrame:
-    pending: dict[str, tuple[dict, float, dict]] = {}
+Pending = dict[str, tuple[dict, float, dict]]   # qid -> (x, prognoza, meta): pytania czekające na odpowiedź
+
+
+def run(model, events, progress_every: int = 20_000, pending: Pending | None = None) -> pd.DataFrame:
+    """Przepuszcza zdarzenia przez model; zwraca prognozy pytań, które dostały odpowiedź.
+
+    `pending` przenosi pytania bez odpowiedzi między kolejnymi wywołaniami (dobami):
+    słownik jest modyfikowany w miejscu."""
+    if pending is None:
+        pending = {}
+    observe = getattr(model, "observe_one", None)   # opcjonalna: model może ignorować obserwacje
     rows = []
     abs_err, n, t0 = 0.0, 0, time.time()
     for ev in events:
-        if isinstance(ev, Query):
+        if isinstance(ev, Observation):
+            if observe is not None:
+                observe(dict(ev.obs))
+        elif isinstance(ev, Query):
             y_pred = model.predict_one(dict(ev.x))
             y_pred = 0.0 if y_pred is None else float(y_pred)
             pending[ev.qid] = (ev.x, y_pred, ev.meta)
         elif isinstance(ev, Answer):
+            if ev.qid not in pending:   # pytanie zadane przed początkiem strumienia
+                continue
             x, y_pred, meta = pending.pop(ev.qid)
             model.learn_one(dict(x), ev.y)
-            rows.append({**meta, "y_pred": y_pred, "y_true": ev.y})
+            rows.append({**meta, "answer_ts": ev.ts, "y_pred": y_pred, "y_true": ev.y})
             if math.isfinite(y_pred):
                 abs_err += abs(y_pred - ev.y)
             n += 1
@@ -38,6 +53,15 @@ def run(model, events, progress_every: int = 20_000) -> pd.DataFrame:
                 print(f"  {n:>8} odpowiedzi | MAE {abs_err / n:6.1f} s | {n / (time.time() - t0):,.0f} zdarzeń/s",
                       flush=True)
     return pd.DataFrame(rows)
+
+
+def expire(pending: Pending, now_ts: int, hours: float = config.QUESTION_EXPIRY_H) -> int:
+    """Usuwa pytania, na które odpowiedź już nie przyjdzie (planowy przyjazd dawniej niż `hours` temu).
+    Zwraca liczbę usuniętych."""
+    old = [q for q, (_, _, meta) in pending.items() if meta["scheduled_ts"] + hours * 3600 < now_ts]
+    for q in old:
+        del pending[q]
+    return len(old)
 
 
 def summarize(pred: pd.DataFrame, threshold: float = config.LATE_THRESHOLD_S,

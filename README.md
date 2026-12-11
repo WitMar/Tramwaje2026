@@ -22,14 +22,14 @@ pip install -r requirements.txt                         # Python 3.11+
 python -m transit.check
 ```
 
-W repozytorium jest mała próbka (`transit/sample/`, ~4,4 tys. pytań z jednego dnia),
-więc test działa bez pobierania czegokolwiek. `check` sprawdza to samo co serwer:
+W repozytorium jest mała próbka (`transit/sample/`, 3 godziny jednego dnia: ~7 tys. pytań
+i ~15 tys. obserwacji), więc test działa bez pobierania czegokolwiek. `check` sprawdza to samo co serwer:
 
 | Co | ✅ gdy |
 |---|---|
-| import i `build_model()` | model ma `predict_one` i `learn_one` |
+| import i `build_model()` | model ma `predict_one` i `learn_one` (`observe_one` jest opcjonalna) |
 | przebieg strumienia | brak wyjątków, wszystkie prognozy są skończonymi liczbami (bez NaN i inf) |
-| zapis modelu | model da się zapisać (pickle) |
+| zapis modelu | model da się zapisać i odczytać (pickle): **obowiązkowe**, serwer zapisuje model po każdej dobie |
 | porównanie | tabela MAE Twojego modelu i modeli odniesienia **na tych samych pytaniach** |
 | czas | szacowany pełny przebieg na serwerze mieści się w limicie 30 min |
 
@@ -52,13 +52,17 @@ python -m transit.run --name v2_targetagg --days 2026-11-25:2026-11-30   # szybc
 streamlit run dashboard/app.py               # porównanie wersji, błąd wg horyzontu i godziny, mapa
 ```
 
-**Wynik lokalny = wynik na serwerze.** Serwer uruchamia dokładnie ten sam kod (`python -m transit.run`)
-na tych samych pytaniach. Jeśli lokalnie masz MAE 64,7 s na tych samych dniach, w rankingu też będzie 64,7 s.
+**Wynik lokalny = wynik na serwerze.** Serwer uruchamia dokładnie ten sam kod (`python -m transit.run`,
+z Twoim `model.pkl`: `--init student/model.pkl`) na tych samych zdarzeniach. Jeśli lokalnie masz MAE 64,7 s
+na tych samych dniach, w rankingu też będzie 64,7 s.
 
 ### 4. Zgłoszenie
 
 ```bash
-python -m transit.check --full && git add student/ && git commit -m "opis zmiany" && git push
+git lfs install                               # raz na komputerze (Git LFS: https://git-lfs.com)
+python -m transit.check --full
+python -m transit.run --export                # model nauczony na wszystkich dniach → student/model.pkl
+git add student/ && git commit -m "opis zmiany" && git push
 ```
 
 Wynik pojawi się na **https://vps-f0fe9047.vps.ovh.net/** w ciągu kilku minut
@@ -73,34 +77,62 @@ Z prognozy liczymy też klasyfikację *„spóźniony”* (> 180 s).
 ### Jak działa strumień
 
 ```
-czas ──────────────────────────────────────────────────────────►
-  Query(x)   Query(x)  Answer(y)   Query(x)   Answer(y)  ...
-     │                    ▲
-     └── predict_one(x) ──┘── learn_one(x, y)  (dopiero gdy tramwaj minie przystanek)
+czas ─────────────────────────────────────────────────────────────────────────►
+  Obs  Obs  Query(x)  Obs  Obs  Obs  Answer(y)  Obs  Query(x)  Obs ...
+             │                         ▲
+             └── predict_one(x) ───────┘── learn_one(x, y)  (gdy tramwaj minie przystanek)
+  Obs = observe_one(obs): KAŻDY tramwaj, który minął KAŻDY przystanek
 ```
 
-Pytania i odpowiedzi przychodzą w kolejności czasowej. Na pytanie z horyzontem
-24 h odpowiedź przychodzi dobę później, a model w tym czasie odpowiada na tysiące
-innych pytań. Model nigdy nie widzi przyszłości: to samo dzieje się na żywo.
+Trzy rodzaje zdarzeń, w kolejności czasu, jak na żywo:
 
-### Co dostaje model (`x`)
+| zdarzenie | metoda modelu | ile na dobę | co niesie |
+|---|---|---|---|
+| obserwacja | `observe_one(obs)` (opcjonalna) | ~80 tys. | tramwaj minął przystanek: kurs, przystanek, planowy i faktyczny czas, opóźnienie |
+| pytanie | `predict_one(x)` | ~40 tys. | o przyjazd z rozkładu, 15 min … 24 h przed planowym czasem |
+| odpowiedź | `learn_one(x, y)` | ~37 tys. | faktyczne opóźnienie dla wcześniejszego pytania |
+
+**Pytania** to losowe (deterministycznie, po hashu) 10% planowych przyjazdów z rozkładu; każdy wylosowany
+przyjazd dostaje pytanie z każdym horyzontem. Padają przez całą dobę, w chwili *planowy przyjazd − horyzont*.
+Na pytanie 24 h odpowiedź przychodzi dobę później, a model w tym czasie widzi dziesiątki tysięcy innych zdarzeń.
+Ok. 7% pytań nie dostaje odpowiedzi (przystanek pominięty w danych): te nie liczą się do wyniku.
+
+**Obserwacje** to jedyne źródło „bieżącego stanu sieci”: nikt nie poda Ci w `x`, jak bardzo spóźniony
+jest teraz kurs czy linia. Szablon (`LiveState` w `features.py`) liczy ostatnie opóźnienie kursu i średnią
+linii; reszta należy do Ciebie.
+
+### Co dostaje model
+
+Pytanie `x`:
 
 | pole | opis |
 |---|---|
 | `route_id`, `direction_id`, `headsign` | linia, kierunek, cel kursu |
+| `trip_id` | kurs (ten sam identyfikator co w obserwacjach) |
 | `stop_id`, `stop_name`, `stop_sequence` | przystanek i jego numer w kursie |
 | `scheduled_dt`, `asked_dt` | planowy przyjazd i chwila pytania (`datetime`, Europe/Warsaw) |
-| `horizon_min` | ile minut przed przyjazdem pada pytanie |
-| `trip_delay_s`, `trip_stops_to_go` | bieżące opóźnienie tego kursu i ile przystanków zostało; `None`, jeśli kurs jeszcze nie wyjechał |
-| `line_delay_s`, `network_delay_s` | średnie bieżące opóźnienie linii i całej sieci; `None`, gdy brak danych |
+| `horizon_min` | ile minut przed przyjazdem pada pytanie (15, 60, 180, 360, 1440) |
+
+Obserwacja `obs`:
+
+| pole | opis |
+|---|---|
+| `trip_id`, `route_id`, `direction_id`, `headsign` | kurs, linia, kierunek, cel |
+| `stop_id`, `stop_name`, `stop_sequence` | przystanek, który tramwaj właśnie minął |
+| `scheduled_dt`, `observed_dt` | planowy przyjazd i chwila, w której tramwaj minął przystanek |
+| `delay_s` | opóźnienie na tym przystanku [s] |
+| `vehicle_id` | numer pojazdu |
 
 ### Pomysły (od łatwych)
 
 1. Godzina doby, dzień tygodnia, szczyt (z `scheduled_dt`).
 2. One-hot przystanku / linii + kierunku.
-3. `feature_extraction.TargetAgg`: historyczne średnie opóźnienie dla (linia, przystanek, godzina). Podpowiedź jest w `features.py`.
-4. Interakcje: bieżące opóźnienie ma znaczenie przy krótkim horyzoncie, a przy 24 h nie.
-5. Inne optymalizatory i learning rate, `l2`. Dla chętnych drzewa (`tree.HoeffdingTreeRegressor`) i dryf (`drift.ADWIN`).
+3. Strata dopasowana do metryki: ranking liczy MAE, więc `loss=optim.losses.Absolute()` (albo `Huber`).
+4. Historyczne średnie opóźnienie dla (linia, przystanek, godzina): `TargetAgg` (podpowiedź w `features.py`)
+   albo, lepiej, własne średnie liczone w `observe_one` ze **wszystkich** przyjazdów (10× więcej danych).
+5. Bieżący stan z obserwacji: opóźnienie tego kursu na poprzednich przystankach, średnia linii, kierunku,
+   całej sieci; waga malejąca z horyzontem (przy 15 min ważne, przy 24 h nie).
+6. Inne optymalizatory i learning rate, `l2`. Dla chętnych drzewa (`tree.HoeffdingTreeRegressor`) i dryf (`drift.ADWIN`).
 
 ### Przydatne opcje
 
@@ -109,23 +141,47 @@ python -m transit.run --eval-from 2026-12-01   # metryki tylko od tej daty (mode
                                                # symulacja rankingu prywatnego na „przyszłych” dniach
 ```
 
-Wyniki: `results/<nazwa>/` (`summary.csv`, `predictions.parquet`, `model.pkl`).
+Wyniki: `results/<nazwa>/` (`summary.csv`, `predictions.parquet`, `model.pkl`, `state/` = stan po każdej dobie).
+Jedna doba na zapisanym stanie (to robi serwer): `python -m transit.daily --state results/<nazwa>/state --day RRRR-MM-DD`.
 Nie zmieniaj `transit/config.py`: inne ustawienia dadzą inne pytania niż na serwerze.
 
 ### Pułapki
 
-- **SGD i skala cech**: utrzymuj cechy w zakresie ~[-5, 5] (minuty zamiast sekund, horyzont w dobach).
-  Przy cechach rzędu 24 lub 600 model „wybucha” (MAE ~10¹²).
+- **SGD i skala cech**: SGD jest stabilne, gdy `lr · ‖x‖² < 2`. Opóźnienia sięgają 60 min, więc nawet
+  w minutach cecha może mieć kwadrat 3600: przycinaj ją (szablon: −10…30 min) albo zmniejsz `lr`.
+  Szablon liczy regresję w minutach (cel `y/60`, prognoza ×60). Przy cechach rzędu 600 model
+  „wybucha” (MAE ~10⁸ i więcej), a lokalna próbka tego nie pokaże: sprawdzaj na pełnych danych.
 - **`None`**: model liniowy go nie przyjmie. Zamień na 0 i dodaj flagę.
-- **Nie modyfikuj `x`** w miejscu. Używaj `def` zamiast `lambda`, inaczej model nie zapisze się do `model.pkl`.
+- **Nie modyfikuj `x` ani `obs`** w miejscu. Używaj `def`/`class` zamiast `lambda`: model jest zapisywany
+  (pickle) po każdej dobie, a model, którego nie da się zapisać, odpada.
+- **Cechy z chwili pytania.** `learn_one(x, y)` przychodzi później niż `predict_one(x)`; do tego czasu
+  zobaczysz już obserwację tego samego przyjazdu. Jeśli policzysz cechy „bieżącego stanu” dopiero
+  w `learn_one`, model nauczy się podglądać odpowiedź. Szablon zapamiętuje cechy z `predict_one` (`TramModel._asked`).
+- **Stan tylko w modelu.** Między dobami przetrwa wyłącznie obiekt modelu (pickle); zmienne globalne
+  w module znikają (na serwerze każda doba to osobny proces).
+- **Pamięć.** Słowniki rosnące bez końca (np. po `trip_id` × dzień) w końcu przekroczą 2 GB albo limit
+  300 MB zapisanego modelu: czyść stare wpisy.
 
 ## Zgłaszanie rozwiązań (ranking)
 
-Zgłoszeniem jest **commit w gałęzi `main` Twojego repozytorium zespołu**:
+Zgłoszeniem jest **commit w gałęzi `main` Twojego repozytorium zespołu**: kod (`student/*.py`)
+i nauczony model (`student/model.pkl` + `student/model.json`).
 
 ```bash
+python -m transit.run --export                # zapisuje student/model.pkl i student/model.json
 git add student/ && git commit -m "TargetAgg dla przystanku" && git push
 ```
+
+**Model w Git LFS.** `student/model.pkl` zmienia się przy każdym zgłoszeniu i bywa duży, dlatego trzymamy go
+w [Git LFS](https://git-lfs.com) (plik `.gitattributes` w repozytorium już to ustawia). Wystarczy raz
+`git lfs install`; potem zwykłe `git add` / `git push` wysyła model do LFS.
+Sprawdzenie: `git lfs ls-files` powinno pokazać `student/model.pkl`. Limit pliku: 200 MB.
+
+**Co robi serwer z modelem.** Wczytuje `model.pkl` i dalej go uczy na kolejnych dobach, od dnia po
+`trained_until` z `model.json`, dokładnie jak `python -m transit.run --init student/model.pkl`.
+Bez `model.pkl` model startuje od zera (`build_model()`) od pierwszego dnia danych.
+Model może być nauczony offline dowolnie (np. na wszystkich pobranych etykietach), byle się
+wczytywał z `student/` i bibliotek z `requirements.txt`.
 
 - Serwer sprawdza repozytoria co 5 minut i ocenia **tylko katalog `student/`**.
   Zmiany w innych plikach nie mają wpływu.
@@ -134,8 +190,10 @@ git add student/ && git commit -m "TargetAgg dla przystanku" && git push
 - Limit: **5 zgłoszeń na dobę**. Nieudane zgłoszenie nie psuje wyniku, bo liczy się ostatnie udane.
   Log błędu znajdziesz w rankingu („historia i logi”).
 - Najpierw sprawdź lokalnie: `python -m transit.run`. Jeśli działa u Ciebie, zadziała na serwerze.
-- **Ranking końcowy** jest liczony na dniach **po terminie oddania**, których nikt jeszcze nie widział.
-  Dopasowywanie się do rankingu publicznego nic nie da.
+- **Terminy:** zgłoszenia do **6 stycznia 2027, 23:59**. Ranking końcowy: ostatnie udane zgłoszenie
+  sprzed terminu, które serwer dalej uczy i ocenia na dniach **7–13 stycznia 2027** (nikt ich nie widział
+  w chwili oddania). Dopasowywanie się do rankingu publicznego nic nie da.
+- **Ranking publiczny** liczony jest na ostatnich 7 dniach danych, tych samych dla wszystkich zespołów.
 
 ## Struktura
 

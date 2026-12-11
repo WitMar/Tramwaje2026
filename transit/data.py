@@ -34,14 +34,32 @@ def parse_days(spec: str | None) -> list[str]:
 
 
 def load_labels(day: str) -> pd.DataFrame:
-    """Etykiety jednego dnia, oczyszczone: bez przystanku początkowego i bez artefaktów."""
+    """Etykiety jednego dnia (dzień = doba kalendarzowa obserwacji), oczyszczone: bez przystanku
+    początkowego i bez artefaktów, z kierunkiem i celem kursu (direction_id, headsign)."""
     df = pd.read_parquet(config.DATA_DIR / "labels" / f"{day}.parquet")
     lo, hi = config.DELAY_RANGE_S
     df = df[(df["stop_sequence"] > 0) & df["delay_s"].between(lo, hi)].copy()
-    df["scheduled_ts"] = to_unix(df["scheduled_ts"])
-    df["observed_ts"] = to_unix(df["observed_ts"])
+    if pd.api.types.is_datetime64_any_dtype(df["scheduled_ts"]):
+        df["scheduled_ts"] = to_unix(df["scheduled_ts"])
+        df["observed_ts"] = to_unix(df["observed_ts"])
     df["service_date"] = df["service_date"].astype(str)
+    return add_trip_info(df)
+
+
+def add_trip_info(df: pd.DataFrame) -> pd.DataFrame:
+    """Dopisuje direction_id i headsign z rozkładu, w którego wersji etykieta powstała.
+    Paczka dla studentów ma te kolumny już wpisane (ma tylko aktualny rozkład)."""
+    if {"direction_id", "headsign"} <= set(df.columns):
+        return df
+    df["direction_id"], df["headsign"] = None, None
+    for version, idx in df.groupby("gtfs_version").groups.items():
+        info = trips(version).set_index("trip_id")[["direction_id", "headsign"]]
+        df.loc[idx, ["direction_id", "headsign"]] = info.reindex(df.loc[idx, "trip_id"]).to_numpy()
     return df
+
+
+def has_labels(day: str) -> bool:
+    return (config.DATA_DIR / "labels" / f"{day}.parquet").exists()
 
 
 def load_raw(day: str) -> pd.DataFrame | None:
