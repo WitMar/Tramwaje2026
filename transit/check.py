@@ -27,7 +27,7 @@ from . import config, daily, data, evaluate, stream
 from .baselines import BASELINES
 
 SAMPLE_DIR = config.ROOT / "transit" / "sample"   # początek jednego dnia: stream.make_sample()
-SERVER_TIMEOUT_S = 1800
+SERVER_TIMEOUT_S = 3600
 MAX_SUBMISSION_MB = 200    # limit student/model.pkl na serwerze (max_model_mb)
 SERVER_SPEED_FACTOR = 1.5   # serwer liczy kilka zgłoszeń naraz: zakładamy, że jest wolniejszy od laptopa
 EVENTS_PER_DAY = 160_000     # ~zdarzeń na dobę: pytania + odpowiedzi + obserwacje wszystkich przyjazdów

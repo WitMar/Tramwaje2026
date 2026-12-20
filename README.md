@@ -35,7 +35,7 @@ i ~15 tys. obserwacji), więc test działa bez pobierania czegokolwiek. `check` 
 | przebieg strumienia | brak wyjątków, wszystkie prognozy są skończonymi liczbami (bez NaN i inf) |
 | zapis modelu | model da się zapisać i odczytać (pickle): **obowiązkowe**, serwer zapisuje model po każdym dniu |
 | porównanie | tabela MAE Twojego modelu i modeli odniesienia **na tych samych pytaniach** |
-| czas | szacowany pełny przebieg na serwerze mieści się w limicie 30 min |
+| czas | szacowany pełny przebieg na serwerze mieści się w limicie 60 min |
 
 Kod wyjścia 0 oznacza „gotowe do zgłoszenia”, 1 oznacza, że trzeba coś poprawić.
 Wyniki na próbce są orientacyjne, bo to tylko kilka godzin danych.
@@ -203,7 +203,7 @@ wczytywał z `student/` i bibliotek z `requirements.txt`.
 
 - Serwer sprawdza repozytoria co 5 minut i ocenia **tylko katalog `student/`**.
   Zmiany w innych plikach nie mają wpływu.
-- Ocena odbywa się bez dostępu do internetu, z limitem 2 GB RAM, 1 CPU i 30 minut.
+- Ocena odbywa się bez dostępu do internetu, z limitem 2 GB RAM, 1 CPU i 60 minut.
   Dostępne są tylko biblioteki z `requirements.txt`.
 - Limit: **5 zgłoszeń na dobę**. Nieudane zgłoszenie nie psuje wyniku, bo liczy się ostatnie udane.
   Log błędu znajdziesz w rankingu („historia i logi”): komunikat i ślad wywołań (plik, linia, funkcja, np.
