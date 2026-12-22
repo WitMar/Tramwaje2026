@@ -61,6 +61,8 @@ z Twoim `model.pkl`: `--init student/model.pkl`) na tych samych zdarzeniach i li
 ([`transit/scoring.py`](transit/scoring.py)). `transit.run` wypisuje na końcu dwie tabele: MAE wszystkich
 pytań z odpowiedzią i **„jak w rankingu”** (MAE każdego dnia i ich średnia, patrz „Jak liczony jest wynik”).
 Porównuj z rankingiem tę drugą, na tych samych dniach: `--eval-from` = pierwszy dzień okna publicznego.
+Uwaga: miejsce w rankingu publicznym zależy od kolumny **„od zera”**, czyli przebiegu bez `model.pkl` od pierwszego
+dnia danych (lokalnie: `python -m transit.run` bez `--init`); wynik z `--init` odpowiada kolumnie MAE.
 
 ### 4. Zgłoszenie
 
@@ -209,17 +211,28 @@ wczytywał z `student/` i bibliotek z `requirements.txt`.
   Log błędu znajdziesz w rankingu („historia i logi”): komunikat i ślad wywołań (plik, linia, funkcja, np.
   `student/model.py:44  w predict_one()`), bez treści kodu, bo ranking jest publiczny.
 - Najpierw sprawdź lokalnie: `python -m transit.run`. Jeśli działa u Ciebie, zadziała na serwerze.
-- **Terminy:** zgłoszenia do **6 stycznia 2027, 23:59**. Ranking końcowy: ostatnie udane zgłoszenie
-  sprzed terminu, które serwer dalej uczy i ocenia na dniach **7–13 stycznia 2027** (nikt ich nie widział
-  w chwili oddania). Dopasowywanie się do rankingu publicznego nic nie da.
-- **Ranking publiczny** liczony jest na ostatnich 7 dniach danych, tych samych dla wszystkich zespołów.
-  Pod rankingiem jest tabela **wyników dziennych**: MAE i miejsce każdego zespołu w każdym dniu.
+- **Terminy:** zgłoszenia do **6 stycznia 2027, 23:59**.
+
+Są dwa osobne rankingi:
+
+| | Ranking publiczny (teraz) | Ranking końcowy (po terminie) |
+|---|---|---|
+| Dni | ostatnie 7 dni danych, te same dla wszystkich | tylko **7–13 stycznia 2027** (nikt ich nie widział w chwili oddania) |
+| O miejscu decyduje | **„od zera”**: Twój kod bez `model.pkl`, uczony od pierwszego dnia danych | **MAE zgłoszenia**: z `model.pkl`, jeśli jest, dalej uczonym na kolejnych dniach |
+| Które zgłoszenie | aktualne (ostatnie udane) | ostatnie udane sprzed terminu |
+| Bez miejsca | gdy przebieg „od zera” się nie uda lub trwa ponad 60 minut | gdy zgłoszenie nie ma wyniku ze wszystkich 7 dni |
+
+- Dlaczego „od zera”: model z `model.pkl` jest oceniany tylko na dniach po `trained_until`, więc przed terminem
+  zespoły miałyby wyniki z różnych dni. Kolumna MAE w rankingu publicznym pokazuje wynik z `model.pkl` informacyjnie.
+- Sam nauczony `model.pkl` przy niezmienionym kodzie nie poprawi miejsca w rankingu publicznym, ale liczy się w końcowym.
+- `trained_until` nie może być późniejsze niż 6 stycznia, inaczej zabraknie dni do rankingu końcowego.
+- Pod rankingiem publicznym są tabele **wyników dziennych**: MAE i miejsce każdego zespołu w każdym dniu.
 
 ### Jak liczony jest wynik
 
 Kod: [`transit/scoring.py`](transit/scoring.py), ten sam lokalnie i na serwerze.
 
-1. **MAE każdego dnia osobno**, a wynik w rankingu to **średnia dziennych MAE** (każdy dzień waży tyle
+1. **MAE każdego dnia osobno**, a wynik w obu rankingach to **średnia dziennych MAE** (każdy dzień waży tyle
    samo, choć w weekend pytań jest mniej). Tak samo dla każdego horyzontu.
 2. **Kurs, który nie przyjechał.** Jeśli z kursu nie ma w danym dniu żadnej obserwacji, pytania o niego
    dostają odpowiedź z perspektywy pasażera: opóźnienie = czas do przyjazdu **następnego tramwaju tej
