@@ -89,7 +89,9 @@ def _day(day: str, mtime: int, feed_gap_s: int, max_wait_s: int) -> tuple[np.nda
     dead = dead.assign(next_ts=np.array(nxt, dtype="int64"))
     dead = dead[(dead["next_ts"] >= 0) & (dead["next_ts"] - dead["scheduled_ts"] <= max_wait_s)]
     # w czasie czekania feed musiał działać (inaczej mógł przyjechać tramwaj, którego nie widzieliśmy)
-    ok = [not _overlaps(outages, a, b) for a, b in zip(dead["scheduled_ts"], dead["next_ts"])]
+    # dtype=bool: przy pustym `dead` (np. dzień bez etykiet) dead[[]] wybrałoby zero KOLUMN, nie wierszy
+    ok = np.array([not _overlaps(outages, a, b) for a, b in zip(dead["scheduled_ts"], dead["next_ts"])],
+                  dtype=bool)
     dead = dead[ok]
     return outages, pd.DataFrame({"qid": dead["qid"].to_numpy(),
                                   "next_y": (dead["next_ts"] - dead["scheduled_ts"]).astype(float).to_numpy(),
