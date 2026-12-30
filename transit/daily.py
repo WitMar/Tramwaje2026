@@ -172,6 +172,8 @@ def process_day(state_dir: Path, day: str, spec: str = "student.model:build_mode
 
     `state` pozwala pominąć wczytywanie z dysku (pełny przebieg lokalny), ale zapis i tak
     idzie przez pickle, więc model po dobie jest dokładnie tym, co odczyta następna doba.
+    Uwaga: przekazany `state` traci model (state["model"] = None), żeby stary i odczytany
+    z pickle nie leżały w pamięci naraz; dalej używaj zwróconego stanu.
     `unanswered`: prognozy zawierają też pytania bez odpowiedzi (y_true = NaN), dla sędziego."""
     state_dir.mkdir(parents=True, exist_ok=True)
     if state is None:
@@ -197,22 +199,27 @@ def process_day(state_dir: Path, day: str, spec: str = "student.model:build_mode
     info = {"day": day, "events": len(events), "answers": len(pred) - (expired if unanswered else 0), "expired": expired,
             "pending": len(state["pending"]), "nonfinite": nonfinite, "seconds": round(seconds, 1)}
     meta["history"].append(info)
+    n_events = len(events)
+    del events                       # setki tysięcy słowników: niepotrzebne przy zapisie stanu
 
     model_bytes = dumps_model(state["model"])
     info["model_mb"] = round(len(model_bytes) / 1e6, 2)
+    state["model"] = None
     blob = pickle.dumps({**state, "model": model_bytes})
 
     (state_dir / "predictions").mkdir(exist_ok=True)
     pred.to_parquet(state_dir / "predictions" / f"{day}.parquet", index=False)
     _write_atomic(state_dir / STATE_FILE, blob)
     _write_atomic(state_dir / "model.pkl", model_bytes)   # wygoda: sam model (dashboard, zgłoszenie)
+    del model_bytes
 
     if not quiet:
         mae = (pred["y_pred"] - pred["y_true"]).abs().mean() if len(pred) else float("nan")
-        print(f"  {day}: {len(events):>7} zdarzeń, {len(pred) - (expired if unanswered else 0):>6} odpowiedzi, MAE {mae:6.1f} s, "
+        print(f"  {day}: {n_events:>7} zdarzeń, {len(pred) - (expired if unanswered else 0):>6} odpowiedzi, MAE {mae:6.1f} s, "
               f"{seconds:5.1f} s, model {info['model_mb']:.1f} MB", flush=True)
     # następna doba dostaje stan odczytany z pickle, tak jak na serwerze
     nxt = pickle.loads(blob)
+    del blob
     nxt["model"] = loads(nxt["model"])
     return pred, nxt
 

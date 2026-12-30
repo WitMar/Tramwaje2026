@@ -27,6 +27,8 @@ import time
 from pathlib import Path
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from . import config, daily, data, evaluate, scoring
 from .baselines import BASELINES
@@ -46,24 +48,27 @@ def run_one(spec: str, name: str, days: list[str], eval_from: str | None, save_m
     print(f"\n=== {name}  ({src})  dni: {days[0]} … {days[-1]} ({len(days)})")
     t0 = time.time()
     state = daily.new_state(spec, init)   # daily.DailyError → obsługa w main()
-    preds = []
+    # Prognozy każdej doby zostają na dysku (process_day je tam zapisuje), a model zwalniamy przed
+    # podsumowaniem: inaczej pamięć rośnie z każdym dniem i długi przebieg przekracza limit piaskownicy.
     for d in days:
-        pred, state = daily.process_day(state_dir, d, spec, init, state=state, unanswered=True)
-        preds.append(pred)
-    pred_all = pd.concat(preds, ignore_index=True)   # z pytaniami bez odpowiedzi (y_true = NaN)
-    pred = pred_all[pred_all["y_true"].notna()]
+        state = daily.process_day(state_dir, d, spec, init, state=state, unanswered=True)[1]
+    model_mb = state["meta"]["history"][-1]["model_mb"]
+    del state
+    files = [state_dir / "predictions" / f"{d}.parquet" for d in days]
+    cols = ["horizon_min", "asked_ts", "y_pred", "y_true"]
+    pred = pd.concat([p[p["y_true"].notna()] for p in _read_days(files, cols)], ignore_index=True)
     eval_ts = int(pd.Timestamp(eval_from, tz=config.TZ).timestamp()) if eval_from else None
     summary = evaluate.summarize(pred, eval_from_ts=eval_ts)
-    ranking = ranking_score(pred_all, eval_from)
-
-    (pred_all if unanswered else pred).to_parquet(out / "predictions.parquet", index=False)
+    del pred
+    ranking = ranking_score([f for f in files if not eval_from or f.stem >= eval_from])
+    _merge_predictions(files, out / "predictions.parquet", unanswered)
     summary.to_csv(out / "summary.csv")
     (out / "ranking.json").write_text(json.dumps(ranking, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "run.json").write_text(json.dumps({
         "model": spec, "init": str(init) if init else None, "days": days, "eval_from": eval_from,
         "seconds": round(time.time() - t0, 1), "late_threshold_s": config.LATE_THRESHOLD_S,
         "created": pd.Timestamp.now(tz=config.TZ).isoformat(),
-        "model_mb": state["meta"]["history"][-1]["model_mb"],
+        "model_mb": model_mb,
     }, indent=2))
     model_pkl = state_dir / "model.pkl"
     if save_model:
@@ -86,12 +91,35 @@ def run_one(spec: str, name: str, days: list[str], eval_from: str | None, save_m
     return summary
 
 
-def ranking_score(pred_all: pd.DataFrame, eval_from: str | None) -> dict:
-    """Wynik liczony jak w rankingu (transit/scoring.py, ustawienia domyślne sędziego)."""
-    p = pred_all if not eval_from else pred_all[pred_all["service_date"] >= eval_from]
-    if p.empty:
+def _read_days(files: list[Path], columns: list[str] | None = None):
+    """Kolejne niepuste doby prognoz z dysku (doba bez pytań to plik bez wierszy)."""
+    for f in files:
+        if pq.read_metadata(f).num_rows:
+            yield pd.read_parquet(f, columns=columns)
+
+
+def _merge_predictions(files: list[Path], path: Path, unanswered: bool) -> None:
+    """Skleja doby w jeden plik, po jednej naraz. Typy kolumn wspólne dla wszystkich dób
+    (np. answer_ts jest całkowite tylko w dobie, w której każde pytanie ma odpowiedź)."""
+    files = [f for f in files if pq.read_metadata(f).num_rows]
+    schema = pa.unify_schemas([pq.read_schema(f).remove_metadata() for f in files], promote_options="permissive")
+    with pq.ParquetWriter(path, schema) as w:
+        for p in _read_days(files):
+            p = p if unanswered else p[p["y_true"].notna()]
+            w.write_table(pa.Table.from_pandas(p, schema=schema, preserve_index=False).replace_schema_metadata())
+
+
+def ranking_score(files: list[Path]) -> dict:
+    """Wynik liczony jak w rankingu (transit/scoring.py, ustawienia domyślne sędziego).
+    Zasady działają w obrębie doby, więc przygotowujemy je po jednej i trzymamy tylko kolumny do metryk."""
+    parts, counts = [], {}
+    for p in _read_days(files):
+        df, c = scoring.prepare(p, scoring.defaults())
+        counts.update(c)
+        parts.append(df[["service_date", "horizon_min", "y_pred", "y_true", "next_tram"]])
+    if not parts:
         return {}
-    df, counts = scoring.prepare(p, scoring.defaults())
+    df = pd.concat(parts, ignore_index=True)
     if df.empty:
         return {"counts": counts}
     return {**scoring.summarize(df), "counts": counts}
